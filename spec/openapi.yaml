@@ -1,0 +1,186 @@
+openapi: 3.1.0
+info:
+  title: Witness — чтение журнала
+  version: 1.0.0
+  description: Подпись одноразового вызова передаётся в теле запроса. Подробный протокол описан в docs/web.md.
+paths:
+  /api/v1/chats/{chatId}/challenge:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      operationId: issueChallenge
+      summary: Получить одноразовый вызов для одной страницы
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageRequest'
+      responses:
+        '200':
+          description: Вызов действует 60 секунд
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Challenge'
+        '400':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Limited'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/chats/{chatId}/records:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      operationId: readRecords
+      summary: Проверить подпись и получить одну страницу шифртекстов
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proof'
+      responses:
+        '200':
+          description: Страница с фиксированной верхней границей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Limited'
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  parameters:
+    ChatId:
+      in: path
+      name: chatId
+      description: Постоянный ID журнала из ссылки. Сохраняется при переходе в супергруппу.
+      required: true
+      schema:
+        $ref: '#/components/schemas/ChatId'
+  responses:
+    Error:
+      description: Отказ без внутренней диагностики и содержимого запроса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Limited:
+      description: Превышен лимит запросов
+      headers:
+        Retry-After:
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    ChatId:
+      type: string
+      pattern: '^-[1-9][0-9]{0,15}$'
+    Nat:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    Bytes32:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    Bound:
+      oneOf:
+        - $ref: '#/components/schemas/Nat'
+        - type: 'null'
+    PageRequest:
+      type: object
+      additionalProperties: false
+      required: [after, through]
+      oneOf:
+        - properties:
+            after: {const: 0}
+            through: {type: 'null'}
+        - properties:
+            after: {minimum: 1}
+            through: {type: integer, minimum: 2}
+      properties:
+        after:
+          $ref: '#/components/schemas/Nat'
+        through:
+          $ref: '#/components/schemas/Bound'
+    Challenge:
+      type: object
+      additionalProperties: false
+      required: [v, op, aud, chatId, after, through, nonce, expiresAt]
+      properties:
+        v: {const: 1}
+        op: {const: 'witness.read'}
+        aud: {type: string, format: uri, maxLength: 255}
+        chatId:
+          $ref: '#/components/schemas/ChatId'
+        after:
+          $ref: '#/components/schemas/Nat'
+        through:
+          $ref: '#/components/schemas/Bound'
+        nonce:
+          $ref: '#/components/schemas/Bytes32'
+        expiresAt:
+          $ref: '#/components/schemas/Nat'
+    Proof:
+      type: object
+      additionalProperties: false
+      required: [nonce, signature]
+      properties:
+        nonce:
+          $ref: '#/components/schemas/Bytes32'
+        signature:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{86}$'
+    Row:
+      type: object
+      additionalProperties: false
+      required: [seq, receivedAt, digest, ciphertext]
+      properties:
+        seq: {type: integer, minimum: 1, maximum: 9007199254740991}
+        receivedAt:
+          $ref: '#/components/schemas/Nat'
+        digest:
+          $ref: '#/components/schemas/Bytes32'
+        ciphertext: {type: string, pattern: '^[A-Za-z0-9_-]+$', minLength: 66, maxLength: 349590}
+    Page:
+      type: object
+      additionalProperties: false
+      required: [chatId, after, through, head, rows, more]
+      properties:
+        chatId:
+          $ref: '#/components/schemas/ChatId'
+        after:
+          $ref: '#/components/schemas/Nat'
+        through:
+          $ref: '#/components/schemas/Nat'
+        head:
+          $ref: '#/components/schemas/Bytes32'
+        rows:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Row'
+        more:
+          type: boolean
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, unauthorized, snapshot_unavailable, rate_limited, unavailable]

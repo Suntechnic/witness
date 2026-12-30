@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <title>How to upgrade to a Telegram supergroup · Witness</title>
+    <link rel="stylesheet" href="/supergroup.css" />
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wrap bar">
+        <a class="brand" href="/?lang=en" aria-label="Witness, home">
+          <span class="brand-icon">
+            <svg
+              width="23"
+              height="23"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </span>
+          Witness
+        </a>
+        <div class="tools">
+          <a href="/?lang=en">Home</a>
+          <nav class="languages" aria-label="Language">
+            <a href="/supergroup" lang="ru" hreflang="ru" aria-label="Русский">RU</a>
+            <span aria-current="page" aria-label="English">EN</span>
+          </nav>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <p class="eyebrow">Telegram · For group owners</p>
+      <h1>How to upgrade to a <em>supergroup</em></h1>
+      <p class="lead">
+        In a supergroup, Witness can restrict posting until members consent. This helps keep more of your
+        agreements in the log.
+      </p>
+      <p class="notice">
+        <strong>You cannot undo this upgrade.</strong> Save the log link from the pinned message. The link
+        will stay the same. Witness will keep your log, keys and existing consents.
+      </p>
+      <section aria-labelledby="setup">
+        <h2 id="setup">In Telegram settings</h2>
+        <p>These steps are for Android. Menu names may differ in other apps.</p>
+        <ol class="card">
+          <li>
+            <h3>Open the group settings</h3>
+            Tap the group name, then the pencil icon. Select “Permissions”.
+          </li>
+          <li>
+            <h3>Turn on Slow Mode</h3>
+            Set the interval to 10 seconds and save. Telegram automatically upgrades the group to a
+            supergroup. Confirm the upgrade if prompted.
+          </li>
+          <li>
+            <h3>Restore your usual posting speed</h3>
+            Open “Permissions” again, select “Off” and save. The group will remain a supergroup.
+          </li>
+        </ol>
+      </section>
+      <section aria-labelledby="check">
+        <h2 id="check">Check that Witness is ready</h2>
+        <p>
+          The bot will announce the upgrade. Under “Administrators”, select Witness and check that it has
+          permission to <strong>pin messages</strong> and <strong>ban users</strong>.
+        </p>
+        <p>
+          The owner and all human administrators must consent before recording starts. Witness will list
+          anyone who still needs to tap “I agree”. Wait for the message “Recording is on”.
+        </p>
+        <p>
+          A member’s first message may arrive before the bot can apply the restriction. If the author has not
+          consented, the bot will skip the message and notify the group.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

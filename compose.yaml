@@ -1,0 +1,68 @@
+x-common: &common
+  DB_PATH: /data/witness.sqlite
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+x-defaults: &defaults
+  read_only: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=32m,mode=1777,noexec,nosuid"]
+  stop_grace_period: 60s
+services:
+  bot:
+    <<: *defaults
+    build:
+      context: .
+      network: ${BUILD_NETWORK:-default}
+      target: bot
+    environment:
+      <<: *common
+      PRIVACY_URL: ${PRIVACY_URL:-}
+      ACCESS_MODE: ${ACCESS_MODE:-}
+      ALLOWED_CHAT_IDS: ${ALLOWED_CHAT_IDS:-}
+      BOT_TOKEN_FILE: /run/secrets/telegram_token
+      HEARTBEAT_PATH: /tmp/poll
+      BACKUP_DIR: /backups
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    secrets: [telegram_token]
+    volumes: ["data:/data", "backups:/backups"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "if(!(Date.now()-Number(require('fs').readFileSync('/tmp/poll'))<90000))process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+  web:
+    <<: *defaults
+    build:
+      context: .
+      network: ${BUILD_NETWORK:-default}
+      target: web
+    environment:
+      <<: *common
+      HOST: 0.0.0.0
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-}
+    volumes: ["data:/data:ro"]
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      network: ${BUILD_NETWORK:-default}
+      target: build
+    network_mode: none
+    user: node
+    tmpfs:
+      - /app/node_modules/.vite-temp:uid=1000,gid=1000,mode=0700
+      - /app/node_modules/.vite:uid=1000,gid=1000,mode=0700
+    environment:
+      PUBLIC_ORIGIN: https://witness.example
+    command: ["npm", "test"]
+secrets:
+  telegram_token:
+    file: ./secrets/telegram_token
+volumes:
+  data:
+  backups:

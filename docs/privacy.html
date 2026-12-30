@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Данные в Witness · Witness data policy</title>
+  <style>
+    body { margin: 0; color: #38465e; background: #f6f7fb; font: 1rem/1.65 system-ui, sans-serif }
+    main { max-width: 44rem; margin: auto; padding: 0 1.25rem 3rem }
+    header, nav { display: flex; align-items: center; justify-content: space-between; gap: .75rem }
+    header { padding: 1.25rem 0; border-bottom: 1px solid #e1e5ef }
+    nav { font-size: .875rem; font-weight: 700 }
+    a { color: #5844cf; font-weight: 700 }
+    h1, h2, strong { color: #19243e; line-height: 1.25 }
+    h2 { margin-top: 1.5em; font-size: 1.35rem }
+    #en:not(:target), #en:target + #ru { display: none }
+  </style>
+</head>
+<body>
+<main>
+<article id="en" lang="en">
+  <header>
+    <a href="/?lang=en">Witness</a>
+    <nav aria-label="Language"><a href="#ru" lang="ru">Русский</a><span>English</span></nav>
+  </header>
+  <h1>Witness data policy</h1>
+  <p>Witness keeps a record of agreements made in Telegram. Only groups on the closed test list can connect. Use fictional examples without personal or confidential information. The website demo is open to everyone.</p>
+  <h2>Before you consent</h2>
+  <p>Telegram sends the bot group events, including messages. The bot checks members’ permissions and records text and edits only with the author’s consent. To consent, tap “I agree” in the bot’s message.</p>
+  <p><strong>In a basic group</strong>, you can post without consent. The bot starts the log once it pins the link. If you have not consented, the bot notifies the group and marks a skipped message in the log without saving its text, author or message number. The time of receipt and the position of the marker are visible. Group members may be able to match them to the conversation in Telegram.</p>
+  <p><strong>In a supergroup</strong>, recording requires consent from the owner and all human administrators. The bot restricts posting for other members until they consent. A message may arrive before the restriction takes effect. In that case, the bot will notify the group that it skipped a message. The log, link and existing consents stay valid after an upgrade to a supergroup.</p>
+  <p>To manage access, the bot stores group and member IDs, roles, consent status, the time of each status change and information about restrictions. The server operator can access these details, which are kept separately from the encrypted text.</p>
+  <h2>What the log contains</h2>
+  <p>For members who consent, the log includes text and edits, each author’s name, ID and username if available, timestamps, message numbers and references to other messages in the group. It also records when recording starts or pauses, when the bot restarts and when the group becomes a supergroup. The bot does not archive media or import earlier chat history.</p>
+  <p>The bot receives plain text and encrypts it before saving it. The log ID, entry number, time of receipt, size and hash remain visible in the database. The server keeps local database backups for recovery.</p>
+  <h2>How to withdraw consent</h2>
+  <p>Tap “Withdraw consent” in the bot’s message. Once the bot processes your request, it stops recording your new messages and edits. In a basic group, this affects only you. In a supergroup, withdrawal by an administrator pauses recording for the entire group. If a regular member withdraws, the bot restricts that member’s ability to post.</p>
+  <p><strong>Entries do not expire automatically.</strong> Withdrawing consent, leaving the group or deleting a message in Telegram does not erase saved versions. The current version of Witness does not support deleting individual log entries.</p>
+  <p>Contact the owner of your test group with questions about storage or requests for deletion. Include the date and message number if known. Do not send the log link, key or exported file.</p>
+  <h2>How the viewer works</h2>
+  <p>Your browser downloads sample entries and verifies them on your device. You can try the demo without a Telegram account or a group link.</p>
+  <p>When you open a log link, your browser sends the server the log ID and proof of access. The secret after the # in the link stays in the browser. Decryption and verification take place on your device.</p>
+  <p>The server processes your IP address to limit API requests, using counters held in memory. The page has no third-party trackers. If you change the interface language, the site remembers only the language code (ru or en) in your browser.</p>
+  <h2>Who can read the log</h2>
+  <p>The full link grants access to all recorded entries, including future ones, even after you leave the group. Anyone who sees it can read the log, including new members who can see the pinned message. Do not forward the link to outsiders. Downloaded JSON files contain plain text. Keep them separate from publicly accessible files.</p>
+</article>
+<article id="ru" lang="ru">
+  <header>
+    <a href="/?lang=ru">Witness</a>
+    <nav aria-label="Язык"><span>Русский</span><a href="#en" lang="en">English</a></nav>
+  </header>
+  <h1>Данные в Witness</h1>
+  <p>Witness сохраняет историю договорённостей в Telegram. Подключение доступно только по списку групп для закрытой проверки. Используйте вымышленные примеры без личной или конфиденциальной информации. Демо на сайте доступно всем.</p>
+  <h2>До согласия</h2>
+  <p>Бот получает от Telegram события группы, в том числе сообщения. Он проверяет права участников и записывает текст и правки только с согласия их автора. Чтобы дать согласие, нажмите «Согласен» в сообщении бота.</p>
+  <p><strong>В обычной группе</strong> писать можно без согласия. После закрепления ссылки бот ведёт журнал. Если вы не согласились, бот предупреждает о пропуске и отмечает его в журнале без текста, автора и номера сообщения. Время получения и место отметки в журнале видны. Участники группы могут сопоставить их с перепиской в Telegram.</p>
+  <p><strong>В супергруппе</strong> для начала записи требуется согласие владельца и всех администраторов-людей. Остальным участникам бот ограничивает отправку до согласия. Сообщение может успеть прийти до применения запрета. В таком случае бот предупредит о пропуске. При переходе в супергруппу сохраняются журнал, ссылка и действующие согласия.</p>
+  <p>Для управления доступом бот хранит номера группы и участников, их роли, состояние согласия, время его изменения и сведения об ограничениях. Эти служебные данные хранятся отдельно от зашифрованного текста и доступны оператору сервера.</p>
+  <h2>Что будет записано</h2>
+  <p>В журнал попадают текст и правки согласившихся участников, имя и идентификатор автора, его имя пользователя, если оно есть, время, номера сообщений и ссылки на ответы внутри группы. Также фиксируются начало и приостановки записи, перезапуски и переход в супергруппу. Бот не архивирует медиа и не загружает историю чата за прошлое время.</p>
+  <p>Бот получает текст в открытом виде и шифрует его перед записью. В базе остаются видны номер журнала, порядковый номер записи, время получения, размер и контрольный хэш. Для восстановления после сбоя на сервере создаются локальные резервные копии базы.</p>
+  <h2>Как отозвать согласие</h2>
+  <p>Нажмите «Отозвать согласие» в сообщении бота. Когда бот обработает запрос, он перестанет записывать ваши новые сообщения и правки. В обычной группе отзыв действует только для вас. В супергруппе отзыв администратора приостанавливает запись для всей группы, а отзыв обычного участника ограничивает его отправку.</p>
+  <p><strong>У записей нет автоматического срока удаления.</strong> Отзыв согласия, выход из группы и удаление сообщения в Telegram не стирают уже сохранённые версии. В текущей версии нет функции удаления отдельных записей из журнала.</p>
+  <p>По вопросам хранения данных и с запросом об удалении обратитесь к владельцу вашей тестовой группы. Укажите дату и номер сообщения, если они известны. Не передавайте ссылку на журнал, ключ или файл экспорта.</p>
+  <h2>Как работает просмотр</h2>
+  <p>Браузер загружает демонстрационные записи и проверяет их на вашем устройстве. Для просмотра примера не нужны аккаунт Telegram и ссылка на группу.</p>
+  <p>Когда вы открываете ссылку на журнал, браузер отправляет серверу номер журнала и доказательство доступа. Секрет из части ссылки после знака # остаётся в браузере. Расшифровка и проверка записей происходят на вашем устройстве.</p>
+  <p>Сервер обрабатывает IP-адрес для ограничения частоты запросов к API. Для этого используются счётчики в памяти процесса. Сторонних трекеров на странице нет. Если вы меняете язык интерфейса, сайт запоминает в браузере только код языка (ru или en).</p>
+  <h2>Кому доступна история</h2>
+  <p>Полная ссылка открывает все полученные записи, включая будущие, даже после выхода из группы. Доступ получит каждый, кто увидит ссылку, в том числе новый участник, если ему виден закреплённый пост. Не пересылайте её посторонним. Скачанный файл JSON содержит открытый текст. Храните его отдельно от общедоступных файлов.</p>
+</article>
+</main>
+</body>
+</html>

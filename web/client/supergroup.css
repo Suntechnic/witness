@@ -1,0 +1,80 @@
+@import '@fontsource-variable/manrope';
+@import './style.css';
+
+a {
+  text-decoration: none;
+  color: var(--purple);
+  font-weight: 700;
+  font-size: 14px;
+}
+a:hover {
+  text-decoration: underline;
+}
+.brand {
+  color: inherit;
+}
+main.wrap {
+  max-width: 720px;
+  padding: clamp(32px, 6vw, 64px) 0;
+  color: #48566e;
+  line-height: 1.65;
+}
+h1,
+h2,
+h3,
+strong {
+  color: #19243e;
+}
+h1 {
+  font-size: clamp(30px, 6vw, 48px);
+  text-wrap: balance;
+  margin: 12px 0 18px;
+}
+.lead {
+  font-size: clamp(16px, 2.4vw, 18px);
+}
+.notice {
+  margin-top: 20px;
+  padding: 14px 18px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+h2 {
+  margin: 32px 0 8px;
+  font-size: clamp(21px, 4vw, 24px);
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+ol {
+  list-style: none;
+  padding: 0 clamp(16px, 4vw, 28px);
+  margin: 18px 0 0;
+}
+li {
+  position: relative;
+  padding: 20px 0 20px 46px;
+}
+li + li {
+  border-top: 1px solid var(--line);
+}
+li::before {
+  content: counter(list-item);
+  position: absolute;
+  left: 0;
+  width: 32px;
+  line-height: 32px;
+  text-align: center;
+  font-weight: 800;
+  background: var(--soft);
+  color: var(--purple);
+  border-radius: 50%;
+}
+h3 {
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  margin: 2px 0 5px;
+}
+section p + p {
+  margin-top: 12px;
+}

@@ -1,0 +1,23 @@
+# Локальная конфигурация и секреты
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Рабочие данные, резервные копии и журналы
+data/
+backups/
+*.sqlite*
+*.db
+*.db-*
+*.log
+witness--*.json
+
+# Зависимости и результаты сборки
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/

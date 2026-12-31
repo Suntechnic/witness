@@ -15,14 +15,13 @@ import {
   X,
   TriangleAlert,
   OctagonAlert,
-  BriefcaseBusiness,
   Users,
   ArrowUpRight,
   BookOpen,
-  History,
 } from '@lucide/vue'
 import type { Archive } from '../../shared/protocol.ts'
 import Journal from './Journal.vue'
+import JournalPreview from './JournalPreview.vue'
 import { language, languages, selectLanguage, t, type ErrorCode } from './i18n.ts'
 
 const props = defineProps<{ takeSecret: () => string }>()
@@ -247,40 +246,7 @@ onUnmounted(() => {
         <div id="link-error" role="alert" v-if="failure" class="failure"><TriangleAlert />{{ notice }}</div>
         <a class="demo-link" :href="demoLink"> <BookOpen />{{ t.example }} <ArrowUpRight /> </a>
       </div>
-      <div class="preview card" aria-hidden="true">
-        <div class="preview-head">
-          <span class="avatar"><BriefcaseBusiness /></span>
-          <div>
-            <strong>{{ t.mock.chat }}</strong>
-            <small>{{ t.mock.count }}</small>
-          </div>
-          <span class="verified"><ShieldCheck />{{ t.mock.verified }}</span>
-        </div>
-        <div class="preview-feed">
-          <div class="preview-row">
-            <span class="avatar">{{ t.mock.name[0] }}</span>
-            <div class="bubble">
-              <strong>{{ t.mock.name }}</strong>
-              <p class="body-text">{{ t.mock.text }}</p>
-              <div class="revision">
-                <History />{{ t.mock.previous }} <s>{{ t.mock.price }}</s>
-                <small>14:21</small>
-              </div>
-            </div>
-          </div>
-          <div class="preview-row">
-            <span class="avatar">{{ t.mock.replyName[0] }}</span>
-            <div class="bubble">
-              <strong>{{ t.mock.replyName }}</strong>
-              <div class="quote">
-                <b>{{ t.mock.name }}</b>
-                {{ t.mock.text }}
-              </div>
-              <p class="body-text">{{ t.mock.reply }} <small>14:23</small></p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <JournalPreview />
     </section>
     <div v-if="state === 'landing'" class="privacy"><KeyRound />{{ t.privacy }}</div>
     <section v-else-if="state !== 'open'" class="center card" aria-live="polite">

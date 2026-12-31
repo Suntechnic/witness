@@ -134,8 +134,6 @@ em {
 .eyebrow,
 .privacy,
 .preview-head,
-.preview-row,
-.revision,
 .verified,
 .dialogtitle,
 .pagehead,
@@ -268,7 +266,7 @@ button.seq:hover,
 .intro {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 7%;
   padding: clamp(56px, 11vh, 132px) 0;
 }
@@ -339,8 +337,12 @@ button.seq:hover,
   padding: 16px;
   border-bottom: 1px solid var(--line);
 }
+.preview-head h2 {
+  font-size: 16px;
+}
 .preview-head small {
   display: block;
+  text-wrap: pretty;
 }
 .avatar {
   display: grid;
@@ -366,14 +368,10 @@ button.seq:hover,
   width: 24px;
   height: 24px;
 }
-.preview-head .verified {
-  margin-left: auto;
-  font-size: 14px;
-}
 .preview-feed {
   position: relative;
   background-color: var(--soft);
-  padding: 36px 32px;
+  padding: 28px 32px;
 }
 .preview-feed::before {
   content: '';
@@ -381,55 +379,20 @@ button.seq:hover,
   inset: 0;
   background: var(--bronze);
   mask: url('./chat-pattern.svg') repeat;
-  opacity: 0.35;
+  opacity: 0.3;
+  pointer-events: none;
 }
-.preview-row {
-  position: relative;
-  align-items: flex-end;
+.preview-feed .message {
+  width: var(--bubble-width);
+  margin-block: 0;
 }
-.preview-row + .preview-row {
+.preview-feed .message + .message {
   margin-top: 12px;
 }
-.preview-row .avatar {
-  background: var(--accent);
-  color: var(--panel);
+.preview-feed .body-text {
+  text-wrap: balance;
 }
-.preview-row:last-child .avatar {
-  background: var(--success);
-}
-.preview-row .bubble {
-  min-width: min(292px, 100% - 48px);
-  padding: 12px 16px;
-  font-size: 14px;
-}
-.preview-row strong,
 .author strong {
-  color: var(--accent);
-}
-.preview-row:last-child strong {
-  color: var(--success);
-}
-.preview-row .body-text {
-  margin-top: 4px;
-}
-.revision {
-  color: var(--dim);
-  font-size: 13px;
-  margin-top: 8px;
-}
-.preview-row small {
-  margin-left: auto;
-}
-.preview-row p {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.preview-row .quote {
-  font-size: 14px;
-}
-.quote b {
-  display: block;
   color: var(--accent);
 }
 .center {
@@ -783,7 +746,7 @@ dialog .primary {
     gap: 4%;
   }
   .preview-feed {
-    padding: 32px 16px;
+    padding: 24px 16px;
   }
   .grid {
     grid-template-columns: minmax(0, 1fr) 296px;
@@ -911,12 +874,6 @@ dialog .primary {
     flex: auto;
     padding: 8px;
   }
-  .preview-feed {
-    padding-block: 24px;
-  }
-  .preview-head .verified {
-    font-size: 13px;
-  }
   .eyebrow {
     font-size: 13px;
   }
@@ -937,21 +894,14 @@ dialog .primary {
     margin: 8px auto 0;
     font-size: 14px;
   }
-  .preview-head {
-    font-size: 14px;
+  .preview-feed {
+    padding: 16px 12px;
   }
-  .preview-head .verified {
-    max-width: 44%;
+  .preview-feed .message {
+    padding-inline: 12px;
   }
-  .preview-row .bubble {
-    padding: 12px;
-  }
-  .preview-row .avatar {
-    width: 32px;
-    height: 32px;
-  }
-  .preview-row .revision {
-    flex-wrap: wrap;
+  .preview-feed .msg-footer {
+    gap: 4px;
   }
   .filters button {
     padding: 0 12px;
@@ -985,12 +935,20 @@ dialog .primary {
   .pagehead button {
     font-size: 13px;
   }
-  .preview-head .avatar {
-    display: none;
-  }
 }
 
 @media (max-width: 352px) {
+  .preview-feed {
+    padding-inline: 8px;
+  }
+  .preview-feed .reply {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .preview-feed .reply button {
+    margin-inline: -8px -12px;
+    padding-left: 8px;
+  }
   .mast .bar {
     width: calc(100% - 16px);
     gap: 4px;

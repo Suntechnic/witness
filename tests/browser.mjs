@@ -118,6 +118,30 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await checkTheme(false)
   await screenshot('home')
+  const preview = page.getByRole('region', { name: 'Пример переписки' })
+  const previewHistory = preview.getByRole('button', { name: /История версий/ })
+  const previewTexts = ['Созвонимся завтра в 16:00?', 'Да, добавлю в календарь.']
+  assert.deepEqual(await preview.locator('article > .body-text').allTextContents(), previewTexts)
+  assert.equal(await preview.locator('.versions, .verified, s').count(), 0)
+  assert.equal(await previewHistory.innerText(), '1')
+  assert.equal(await previewHistory.getAttribute('aria-expanded'), 'false')
+  await previewHistory.click()
+  assert.equal(await previewHistory.getAttribute('aria-expanded'), 'true')
+  assert.deepEqual(await preview.locator('.version b').allTextContents(), ['Оригинал · № 2', 'Правка · № 3'])
+  assert.deepEqual(await preview.locator('.version .body-text').allTextContents(), [
+    'Созвонимся завтра в 15:00?',
+    previewTexts[0],
+  ])
+  await screenshot('home-history')
+  await previewHistory.click()
+  await preview.getByRole('button', { name: 'Перейти к сообщению #3' }).press('Enter')
+  assert.equal(await preview.locator('article:focus').getAttribute('data-seq'), '3')
+  const previewDetails = preview.getByRole('button', { name: 'Данные записи' })
+  await previewDetails.click()
+  await preview.getByText('В ответ на сообщение в Telegram с ID 41').waitFor()
+  await previewDetails.click()
+  assert.equal(page.url(), base + '/')
+  assert.equal(calls, 0)
   await page.getByText('Как это работает').click()
   const guideLink = page.getByRole('link', { name: 'Как перейти в супергруппу' })
   assert.equal(await guideLink.getAttribute('href'), '/supergroup')
@@ -582,7 +606,12 @@ try {
   await selectLanguage('ru')
   await page.getByText('Закрыть', { exact: true }).click()
   await screenshot('mobile-home')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await screenshot('home-ru-320')
+  await previewHistory.click()
+  await screenshot('mobile-home-history')
   await page.getByRole('switch', { name: 'Тёмная тема' }).click()
+  assert.equal(await previewHistory.getAttribute('aria-expanded'), 'true')
   await page.reload()
   await checkTheme(true)
   await page.setViewportSize({ width: 1366, height: 900 })
@@ -598,7 +627,9 @@ try {
     await page.goto(base + invalid)
     await page.getByText('Откройте полную ссылку из группы').waitFor()
     assert(!page.url().includes('#'))
-    assert.equal(await page.locator('article').count(), 0)
+    // При ошибке ссылки на главной остаются только два сообщения из примера.
+    assert.equal(await page.locator('.feed, .seal').count(), 0)
+    assert.deepEqual(await page.locator('article > .body-text').allTextContents(), previewTexts)
   }
   await page.goto(base + '/c/' + id)
   await page.getByText('Откройте полную ссылку из группы').waitFor()
@@ -643,6 +674,11 @@ try {
   for (const width of [320, 360, 1366]) {
     await page.setViewportSize({ width, height: 800 })
     await screenshot('home-en-' + width)
+    const sampleHistory = page.getByRole('button', { name: /Version history/ })
+    await sampleHistory.click()
+    await page.getByText('Can we talk tomorrow at 3 pm?').waitFor()
+    assert(await page.locator('.preview').evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await sampleHistory.click()
   }
   await page.getByRole('button', { name: 'How it works' }).click()
   assert.equal(

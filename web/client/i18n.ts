@@ -18,16 +18,14 @@ const ru = {
   placeholder: 'Вставьте ссылку Witness',
   open: 'Открыть',
   example: 'Посмотреть пример журнала',
-  mock: {
-    chat: 'Рабочий чат',
+  preview: {
+    title: 'Пример переписки',
+    hint: 'Откройте историю правок под сообщением Анны.',
     name: 'Анна',
-    text: 'Согласуем аванс 5 500 ₽',
+    original: 'Созвонимся завтра в 15:00?',
+    text: 'Созвонимся завтра в 16:00?',
     replyName: 'Михаил',
-    reply: 'Договорились!',
-    previous: 'До правки',
-    price: '5 000 ₽',
-    verified: 'Цепочка проверена',
-    count: '18 записей',
+    reply: 'Да, добавлю в календарь.',
   },
   privacy: 'Ключ остаётся в вашем браузере. Передавайте ссылку только тем, кому доверяете будущую переписку.',
   guide: {
@@ -155,16 +153,14 @@ const en: typeof ru = {
   placeholder: 'Paste your Witness link',
   open: 'Open',
   example: 'View a sample log',
-  mock: {
-    chat: 'Team chat',
+  preview: {
+    title: 'Sample conversation',
+    hint: 'Open the edit history below Anna’s message.',
     name: 'Anna',
-    text: 'Let’s agree on a ₽5,500 deposit',
+    original: 'Can we talk tomorrow at 3 pm?',
+    text: 'Can we talk tomorrow at 4 pm?',
     replyName: 'Michael',
-    reply: 'Agreed!',
-    previous: 'Before edit',
-    price: '₽5,000',
-    verified: 'Chain verified',
-    count: '18 entries',
+    reply: 'Sure, I’ll put it on my calendar.',
   },
   privacy:
     'Your key stays in your browser. Share the link only with people you trust to read future messages.',
@@ -296,6 +292,23 @@ function savedLanguage(): Language {
 
 export const language = ref<Language>('ru')
 export const t = computed(() => translations[language.value])
+
+const fmt = computed(
+  () =>
+    new Intl.DateTimeFormat(t.value.locale, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZone: 'UTC',
+    }),
+)
+export function clock(time: number) {
+  const date = new Date(time)
+  return Number.isFinite(date.getTime()) ? fmt.value.format(date) + ' UTC' : t.value.unknownTime
+}
 
 export function selectLanguage(next: Language) {
   language.value = next

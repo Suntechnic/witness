@@ -27,7 +27,7 @@ const ru = {
     previous: 'До правки',
     price: '5 000 ₽',
     verified: 'Цепочка проверена',
-    count: '7 записей',
+    count: '18 записей',
   },
   privacy: 'Ключ остаётся в вашем браузере. Передавайте ссылку только тем, кому доверяете будущую переписку.',
   guide: {
@@ -64,6 +64,7 @@ const ru = {
     version: 'Формат не поддерживается.',
   },
   demo: 'Демонстрационный журнал',
+  demoHint: 'Нажмите на значок истории под сообщением #3, чтобы увидеть, как изменилась сумма аванса.',
   group: 'Журнал группы',
   journal: 'Журнал переписки',
   refresh: 'Обновить',
@@ -163,7 +164,7 @@ const en: typeof ru = {
     previous: 'Before edit',
     price: '₽5,000',
     verified: 'Chain verified',
-    count: '7 entries',
+    count: '18 entries',
   },
   privacy:
     'Your key stays in your browser. Share the link only with people you trust to read future messages.',
@@ -201,6 +202,7 @@ const en: typeof ru = {
     version: 'Unsupported format.',
   },
   demo: 'Sample log',
+  demoHint: 'Select the history icon below message #3 to see how the deposit amount changed.',
   group: 'Group log',
   journal: 'Chat log',
   refresh: 'Refresh',
@@ -309,6 +311,5 @@ export function initLanguage(requested: string | null) {
   if (isLanguage(requested) && requested !== language.value) selectLanguage(requested)
   watchEffect(() => {
     document.documentElement.lang = language.value
-    document.title = t.value.title
   })
 }

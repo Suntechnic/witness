@@ -151,11 +151,77 @@ try {
   assert.equal(calls, beforeGuide)
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.getByRole('link', { name: 'На главную', exact: true }).click()
-  await page.getByText('Посмотреть пример журнала').click()
+  const demoUrl = base + '/c/-0#0'
+  const example = page.getByRole('link', { name: 'Посмотреть пример журнала' })
+  assert.equal(await example.getAttribute('href'), '/c/-0#0')
+  await page.goto(demoUrl)
+  const demoTitle = page.getByText(/Демонстрационный журнал/)
+  await demoTitle.waitFor()
+  assert.equal(await page.title(), 'Witness · Демонстрационный журнал')
+  assert.match(await page.locator('.seal .note').innerText(), /под сообщением #3/)
+  assert.equal(page.url(), demoUrl)
+  await page.getByText('Цепочка проверена до № 18').waitFor()
+  assert.equal(await page.locator('article.message').count(), 12)
+  const trio = page.locator('article:is([data-seq="8"], [data-seq="9"], [data-seq="10"])')
+  assert.equal(await trio.locator('.msg-top strong').innerText(), 'Михаил')
+  assert.deepEqual(
+    await trio.evaluateAll((rows) =>
+      rows.map((row) => [row.dataset.seq, row.classList.contains('joined'), !!row.querySelector('.avatar')]),
+    ),
+    [
+      ['8', false, false],
+      ['9', true, false],
+      ['10', true, true],
+    ],
+  )
+  await page
+    .locator('.event.warning')
+    .getByText('Пропуск · причина не указана. Текст и автор не сохранены.')
+    .waitFor()
+  assert.equal(await page.locator('.event.gap.info + article').getAttribute('data-seq'), '16')
+  assert.match(await page.locator('.event.gap.info').innerText(), /В нумерации Telegram есть разрыв/)
+  const avatarColor = (seq) => page.locator(`article[data-seq="${seq}"] .avatar`).getAttribute('data-color')
+  // У Анны и Веры совпадает остаток от деления ID на 16.
+  const demoColors = await Promise.all([3, 10, 12].map(avatarColor))
+  assert.equal(new Set(demoColors).size, 3)
+  assert.deepEqual(await Promise.all([17, 16, 18].map(avatarColor)), demoColors)
+  await screenshot('demo')
+  await page.getByRole('button', { name: 'Перейти к сообщению #10' }).click()
+  assert.equal(await page.locator('article:focus').getAttribute('data-seq'), '10')
+  await page.reload()
+  await demoTitle.waitFor()
+  assert.equal(page.url(), demoUrl)
+  assert.deepEqual(await Promise.all([3, 10, 12].map(avatarColor)), demoColors)
+  await page.getByRole('searchbox').fill('Вера')
+  assert.equal(await avatarColor(12), demoColors[2])
+  await page.getByRole('searchbox').fill('#2')
+  await page.getByRole('button', { name: /История версий/ }).click()
+  await page.getByText('Оригинал · № 2').waitFor()
+  await page.getByRole('button', { name: 'Обновить' }).click()
   await page.getByText('Первоначальная версия неизвестна').waitFor()
+  assert.equal(page.url(), demoUrl)
+  await page.getByText('Скачать JSON').click()
+  const demoFile = page.waitForEvent('download')
+  await page.getByText('Скачать файл').click()
+  const sample = JSON.parse(readFileSync(await (await demoFile).path()))
+  assert.equal(sample.through, 18)
+  assert.equal(sample.records.length, 18)
+  assert.deepEqual(sample.records.slice(0, 7), fixture.export.records)
+  assert.deepEqual(sample.records[13].record.data, {})
+  assert.equal(sample.records[13].record.kind, 'skipped')
+  assert.equal(sample.head, sample.records.at(-1).digest)
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  assert.equal(page.url(), base + '/')
+  assert.equal(await page.title(), 'Witness · Журнал переписки')
+  await page.locator('#link').fill(demoUrl)
+  await page.getByRole('button', { name: 'Открыть' }).click()
+  await demoTitle.waitFor()
+  assert.equal(page.url(), demoUrl)
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  assert.equal(calls, beforeGuide)
   await page.goto(base + '/c/' + id + '#' + key)
   await page.getByText('Первоначальная версия неизвестна').waitFor()
+  assert.match(await page.locator('.seal .note').innerText(), /\/witness_confirm/)
   assert(!page.url().includes('#'))
   assert(await page.evaluate(() => !localStorage.length && !sessionStorage.length))
   await screenshot('journal')
@@ -199,7 +265,11 @@ try {
     assert.equal(page.url(), url)
     assert.equal(calls, requests)
   }
-  assert.deepEqual(await messages.locator('.msg-footer > .seq:first-child').allTextContents(), ['#3', '#7'])
+  assert.deepEqual(await messages.locator('.msg-footer > small + .seq:last-child').allTextContents(), [
+    '#3',
+    '#7',
+  ])
+  assert(await firstFooter.evaluate((el) => el.offsetHeight < 44), 'Кнопка растягивает однострочный футер')
   await checkAvatars()
   // Telegram ID 41 относится к сообщению с оригиналом #2 и видимой правкой #3.
   assert.equal(await messages.last().locator('.reply').innerText(), 'Ответ на сообщение #3')
@@ -403,7 +473,8 @@ try {
           message_id: seq + 31,
           chat: { id: Number(id) },
           date: 1800000001 + seq,
-          from: { id: 456, first_name: 'Тест' },
+          // У разных авторов одинаковые имена и один исходный цвет.
+          from: { id: seq < 46 ? 10000 + seq * 16 : 456, first_name: 'Тест' },
           text: 'Тест ' + seq,
           reply_to_message: seq === 94 ? { chat: { id: Number(id) }, message_id: 124 } : undefined,
         },
@@ -430,17 +501,44 @@ try {
   more.close()
   await page.getByText('Обновить').click()
   await page.getByText('Показать ещё').waitFor()
+  const palette = () =>
+    page.locator('.msg-footer .avatar').evaluateAll((avatars) =>
+      avatars.map((el) => {
+        const style = getComputedStyle(el)
+        return [style.backgroundColor, style.color]
+      }),
+    )
+  const light = await palette()
+  assert.equal(new Set(light.map(([bg]) => bg)).size, 16)
+  await themeSwitch.click()
+  assert.deepEqual(
+    await palette(),
+    light.map(([bg, text]) => [text, bg]),
+  )
+  await themeSwitch.click()
   await search.fill('#94')
   await editedOnly.click()
   await jumpTo(93)
   assert.equal(await search.inputValue(), '')
   assert.equal(await editedOnly.getAttribute('aria-pressed'), 'false')
   assert.equal(await page.locator('article.message:focus > .body-text').innerText(), 'Тест 93')
-  assert.equal(await page.locator('.gap.info').count(), 1)
-  await page
-    .locator('.gap.info')
-    .getByText(/не доказывает потерю/)
-    .waitFor()
+  const gap = page.locator('.event.gap.info')
+  assert.equal(await gap.count(), 1)
+  assert.match(await gap.locator('.event-label b').innerText(), /не доказывает потерю/)
+  assert.equal(await gap.locator('.event-label .sr-only').textContent(), 'Информация')
+  assert.equal(await gap.locator('.event-meta').count(), 0)
+  assert.equal(await page.locator('.event.gap + article.message').getAttribute('data-seq'), '96')
+  async function checkEventLayout() {
+    const offsets = await page.locator('.event').evaluateAll((rows) =>
+      rows.map((row) => {
+        const box = row.getBoundingClientRect()
+        const icon = row.querySelector('.event-label > svg').getBoundingClientRect()
+        const label = row.querySelector('.event-label > b').getBoundingClientRect()
+        return [icon.left - box.left, icon.top - box.top, label.left - box.left]
+      }),
+    )
+    for (const offset of offsets) assert.deepEqual(offset, offsets[0])
+  }
   const byLevel = (level, seq) => page.locator('.event.' + level).filter({ hasText: '#' + seq })
   await byLevel('warning', 97)
     .getByText(/нет согласия автора/)
@@ -461,6 +559,7 @@ try {
     ),
   )
   assert.equal(new Set(colors).size, 3)
+  await checkEventLayout()
   await page.setViewportSize({ width: 360, height: 800 })
   await selectLanguage('en')
   await byLevel('warning', 97)
@@ -473,10 +572,11 @@ try {
   await byLevel('critical', 100)
     .getByText(/lacks the required/)
     .waitFor()
-  await page
-    .locator('.gap.info')
-    .getByText(/does not prove/)
-    .waitFor()
+  assert.match(await gap.locator('.event-label b').innerText(), /does not prove/)
+  await checkEventLayout()
+  await byLevel('critical', 100).locator('.event-meta button.seq').click()
+  assert.equal(await search.inputValue(), '#100')
+  assert.equal(await gap.count(), 0)
   await search.fill('had not consented')
   assert.equal(await page.locator('.event').count(), 1)
   await selectLanguage('ru')
@@ -494,6 +594,12 @@ try {
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 360, height: 800 })
   const before = calls
+  for (const invalid of ['/c/-0#1', '/c/' + id + '#0']) {
+    await page.goto(base + invalid)
+    await page.getByText('Откройте полную ссылку из группы').waitFor()
+    assert(!page.url().includes('#'))
+    assert.equal(await page.locator('article').count(), 0)
+  }
   await page.goto(base + '/c/' + id)
   await page.getByText('Откройте полную ссылку из группы').waitFor()
   assert.equal(calls, before)
@@ -546,8 +652,11 @@ try {
   await page.getByRole('button', { name: 'Close help' }).click()
   await page.getByRole('button', { name: 'Open', exact: true }).click()
   await page.getByRole('alert').getByText('Open the full link from the group').waitFor()
-  await page.getByText('View a sample log').click()
+  await page.getByRole('link', { name: 'View a sample log' }).click()
   await page.getByText('Original version unknown').waitFor()
+  assert.equal(page.url(), demoUrl)
+  assert.equal(await page.title(), 'Witness · Sample log')
+  assert.match(await page.locator('.seal .note').innerText(), /below message #3/)
   await page.setViewportSize({ width: 320, height: 800 })
   await screenshot('mobile-log-en')
   await selectLanguage('ru')

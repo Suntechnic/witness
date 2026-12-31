@@ -21,6 +21,7 @@ import type { Archive, Content, Verified } from '../../shared/protocol.ts'
 import TextBody from './TextBody.vue'
 import { severity, telegramGaps } from './events.ts'
 import { t } from './i18n.ts'
+import './avatars.css'
 
 const props = defineProps<{ archive: Archive; demo: boolean }>()
 defineEmits<{ reload: [] }>()
@@ -135,6 +136,24 @@ const items = computed(() => {
   resolveReplies(byId)
   return list
 })
+// Порядок первого появления в журнале сохраняется при добавлении записей.
+// Назначаем цвета до группировки, поиска и разбиения ленты на страницы.
+const avatarColors = computed(() => {
+  const paletteSize = 16
+  const colors = new Map<string, number>()
+  const used = new Set<number>()
+  for (const { record } of props.archive.records) {
+    if (record.kind !== 'message' && record.kind !== 'edit') continue
+    const id = record.data.author.id
+    if (colors.has(id)) continue
+    if (used.size === paletteSize) used.clear()
+    let color = Number(id) % paletteSize
+    while (used.has(color)) color = (color + 1) % paletteSize
+    used.add(color)
+    colors.set(id, color)
+  }
+  return colors
+})
 const revisionCount = computed(() => items.value.reduce((sum, item) => sum + item.editCount, 0))
 const messages = computed(() => items.value.filter((i) => i.versions.length).length)
 const lastEntry = computed(() => props.archive.records.at(-1))
@@ -244,7 +263,11 @@ function save() {
         <small>{{ clock(inspected.record.receivedAt) }}</small>
         <small v-if="copied === 'error'" class="failure">{{ t.copyManually }}</small>
       </div>
-      <p class="note">{{ t.compare }} <b>/witness_confirm</b>. {{ t.limits }}</p>
+      <p class="note">
+        <template v-if="demo">{{ t.demoHint }}</template>
+        <template v-else>{{ t.compare }} <b>/witness_confirm</b>.</template>
+        {{ t.limits }}
+      </p>
     </aside>
     <section ref="feed" class="feed">
       <div class="filters">
@@ -265,22 +288,21 @@ function save() {
         {{ archive.through ? t.noMatches : t.noEntries }}
       </div>
       <template v-for="{ it, level, joined, showAvatar } in shown" :key="it.key">
-        <div v-if="it.gap" class="gap info"><Info aria-hidden="true" />{{ t.gap }}</div>
-        <div v-if="!it.versions.length" class="event" :class="level">
+        <div v-if="it.gap || !it.versions.length" class="event" :class="[level, { gap: it.gap }]">
           <div class="event-label">
             <OctagonAlert v-if="level === 'critical'" aria-hidden="true" />
             <TriangleAlert v-else-if="level === 'warning'" aria-hidden="true" />
             <Info v-else aria-hidden="true" />
             <span class="sr-only">{{ t.level[level] }}</span>
-            <b>{{ event(it.first) }}</b>
+            <b>{{ it.gap ? t.gap : event(it.first) }}</b>
           </div>
-          <div class="event-meta">
+          <div v-if="!it.versions.length" class="event-meta">
             <small>{{ clock(it.first.record.receivedAt) }}</small>
             <button class="seq" @click="query = '#' + it.key">#{{ it.key }}</button>
           </div>
         </div>
         <article
-          v-else
+          v-if="it.versions.length"
           class="bubble message"
           :class="{ joined }"
           :data-seq="lastVersion(it).seq"
@@ -311,7 +333,13 @@ function save() {
           </div>
           <small v-if="latest(it).redacted">{{ t.redacted }}</small>
           <div class="msg-footer">
-            <span class="seq">#{{ lastVersion(it).seq }}</span>
+            <span
+              v-if="showAvatar"
+              class="avatar"
+              :data-color="avatarColors.get(latest(it).author.id)"
+              aria-hidden="true"
+              >{{ Array.from(latest(it).author.name)[0] }}</span
+            >
             <button
               class="expand"
               :aria-label="it.editCount ? t.history + ' · ' + t.edits + ' ' + it.editCount : t.details"
@@ -323,9 +351,7 @@ function save() {
               <Info v-else />
             </button>
             <small>{{ clock(latest(it).sentAt * 1000) }}</small>
-            <span v-if="showAvatar" class="avatar" aria-hidden="true">{{
-              Array.from(latest(it).author.name)[0]
-            }}</span>
+            <span class="seq">#{{ lastVersion(it).seq }}</span>
           </div>
           <div v-if="opened.has(it.key)" class="versions">
             <div v-for="v in it.versions" :key="v.record.seq" class="version">

@@ -1,0 +1,73 @@
+.avatar[data-color] {
+  background: var(--avatar-light);
+  color: var(--avatar-dark);
+}
+:root[data-theme='dark'] .avatar[data-color] {
+  background: var(--avatar-dark);
+  color: var(--avatar-light);
+}
+
+.avatar[data-color='0'] {
+  --avatar-light: #d7e4f6;
+  --avatar-dark: #314f7d;
+}
+.avatar[data-color='1'] {
+  --avatar-light: #f4dac4;
+  --avatar-dark: #83421d;
+}
+.avatar[data-color='2'] {
+  --avatar-light: #cce8de;
+  --avatar-dark: #1d5e50;
+}
+.avatar[data-color='3'] {
+  --avatar-light: #f4d6e1;
+  --avatar-dark: #873653;
+}
+.avatar[data-color='4'] {
+  --avatar-light: #cfe4f1;
+  --avatar-dark: #295974;
+}
+.avatar[data-color='5'] {
+  --avatar-light: #f3dfba;
+  --avatar-dark: #785222;
+}
+.avatar[data-color='6'] {
+  --avatar-light: #e2daf6;
+  --avatar-dark: #5b4185;
+}
+.avatar[data-color='7'] {
+  --avatar-light: #d4e8cc;
+  --avatar-dark: #3a602d;
+}
+.avatar[data-color='8'] {
+  --avatar-light: #f5d5cd;
+  --avatar-dark: #89382f;
+}
+.avatar[data-color='9'] {
+  --avatar-light: #c9e8ea;
+  --avatar-dark: #185964;
+}
+.avatar[data-color='10'] {
+  --avatar-light: #e8d8ce;
+  --avatar-dark: #66442f;
+}
+.avatar[data-color='11'] {
+  --avatar-light: #daddf9;
+  --avatar-dark: #434783;
+}
+.avatar[data-color='12'] {
+  --avatar-light: #e3e7c2;
+  --avatar-dark: #555a22;
+}
+.avatar[data-color='13'] {
+  --avatar-light: #edd6ed;
+  --avatar-dark: #713b70;
+}
+.avatar[data-color='14'] {
+  --avatar-light: #dce2e8;
+  --avatar-dark: #445366;
+}
+.avatar[data-color='15'] {
+  --avatar-light: #f3e7b6;
+  --avatar-dark: #705611;
+}

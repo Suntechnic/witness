@@ -26,6 +26,8 @@ import Journal from './Journal.vue'
 import { language, languages, selectLanguage, t, type ErrorCode } from './i18n.ts'
 
 const props = defineProps<{ takeSecret: () => string }>()
+const demoPath = '/c/-0'
+const demoLink = demoPath + '#0'
 const themeKey = 'witness.theme'
 const dark = ref(false)
 try {
@@ -66,6 +68,9 @@ const notice = computed(() => {
 const demo = ref(false),
   help = ref<HTMLDialogElement>(),
   field = ref<HTMLInputElement>()
+watchEffect(() => {
+  document.title = demo.value && state.value === 'open' ? 'Witness · ' + t.value.demo : t.value.title
+})
 const archive = shallowRef<Archive>()
 const delay = ref(0)
 let worker: Worker | undefined, timer: number | undefined
@@ -120,15 +125,28 @@ function load(secret = '', chatId = '', example = false) {
   worker.postMessage({ secret, chatId, demo: example })
   window.scrollTo(0, 0)
 }
+function openJournal(path: string, fragment: string) {
+  if (path === demoPath && fragment === '0') {
+    // В адресной строке можно оставить только публичную ссылку на пример.
+    history.replaceState(null, '', demoLink)
+    load('', '', true)
+    return
+  }
+  const match = /^\/c\/(-[1-9]\d{0,15})$/.exec(path)
+  if (!match || !/^[\w-]{43}$/.test(fragment)) {
+    dispose()
+    error('link')
+    return
+  }
+  history.replaceState(null, '', path)
+  load(fragment, match[1])
+}
 function paste() {
   const input = field.value!
   try {
     const link = new URL(input.value.trim())
-    const match = /^\/c\/(-[1-9]\d{0,15})$/.exec(link.pathname)
-    if (link.origin !== location.origin || !match || !/^#[\w-]{43}$/.test(link.hash) || link.search)
-      throw new Error()
-    history.replaceState(null, '', link.pathname)
-    load(link.hash.slice(1), match[1])
+    if (link.origin !== location.origin || link.search) throw new Error()
+    openJournal(link.pathname, link.hash.slice(1))
   } catch {
     error('link')
   } finally {
@@ -136,13 +154,7 @@ function paste() {
   }
 }
 function openFragment(secret: string) {
-  if (location.pathname.startsWith('/c/')) {
-    if (secret) load(secret, location.pathname.slice(3))
-    else {
-      dispose()
-      error('link')
-    }
-  }
+  if (location.pathname.startsWith('/c/')) openJournal(location.pathname, secret)
 }
 function changed() {
   const fragment = location.hash.slice(1)
@@ -233,9 +245,7 @@ onUnmounted(() => {
           <button class="primary" type="submit">{{ t.open }} <ArrowRight /></button>
         </form>
         <div id="link-error" role="alert" v-if="failure" class="failure"><TriangleAlert />{{ notice }}</div>
-        <button class="demo-link" @click="load('', '', true)">
-          <BookOpen />{{ t.example }} <ArrowUpRight />
-        </button>
+        <a class="demo-link" :href="demoLink"> <BookOpen />{{ t.example }} <ArrowUpRight /> </a>
       </div>
       <div class="preview card" aria-hidden="true">
         <div class="preview-head">

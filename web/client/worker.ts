@@ -14,10 +14,10 @@ self.onmessage = async ({ data }) => {
       return
     }
     if (data.demo) {
-      const fixture = (await import('../../spec/vector-v1.json')).default
+      const page = (await import('../../spec/demo-page.json')).default
       const demo = derive(Uint8Array.from({ length: 32 }, (_, i) => i))
       try {
-        self.postMessage({ archive: new Reader(fixture.page.chatId, demo).accept(fixture.page) })
+        self.postMessage({ archive: new Reader(page.chatId, demo).accept(page) })
       } finally {
         forget(demo)
       }

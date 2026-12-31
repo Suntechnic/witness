@@ -24,4 +24,5 @@
 !tests/*.ts
 !spec/
 !spec/schema.sql
+!spec/demo-page.json
 !spec/vector-v1.json

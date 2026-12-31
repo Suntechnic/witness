@@ -1,3 +1,4 @@
+import { Numbering } from './numbering.ts'
 import { InlineKeyboard } from 'grammy'
 import { encode } from '../shared/protocol.ts'
 import { all, last, transaction } from '../shared/store.ts'
@@ -51,6 +52,7 @@ export function confirm(ctx: Context, id: string) {
 }
 
 export class Outbox {
+  numbering = new Numbering()
   ctx: Context
   sends = new Map<string, number[]>()
   global: number[] = []
@@ -126,10 +128,11 @@ export class Outbox {
       }
       db.prepare("UPDATE outbox SET state='sending' WHERE batch_id=?").run(batch.batch_id)
       try {
-        await api.sendMessage(chat.telegram_id, text + '\n\n' + state, {
+        const sent = await api.sendMessage(chat.telegram_id, text + '\n\n' + state, {
           reply_markup: keyboard,
           link_preview_options: { is_disabled: true },
         })
+        this.numbering.observe(chat.telegram_id, sent.message_id)
       } catch (e) {
         const retry = retrySeconds(e)
         if (retry) this.blocked = clock() + retry * 1000

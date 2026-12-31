@@ -115,7 +115,8 @@ export async function guide(
   if (!out.reserve(id)) return
   const text = setupGuide(type, live.status === 'administrator', '@' + ctx.me.username, rights)
   try {
-    await ctx.api.sendMessage(id, text)
+    const sent = await ctx.api.sendMessage(id, text)
+    out.numbering.observe(id, sent.message_id)
     console.info('setup_guide_sent')
   } catch (error) {
     const wait = retrySeconds(error)

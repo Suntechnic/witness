@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted, onUnmounted } from 'vue'
+import { version } from '../../package.json'
+import { computed, ref, shallowRef, onMounted, onUnmounted, watchEffect } from 'vue'
 import {
   ArrowRight,
   CircleHelp,
-  Eye,
+  Moon,
+  Sun,
   FileClock,
   ShieldCheck,
   Link2,
@@ -12,9 +14,11 @@ import {
   LoaderCircle,
   X,
   TriangleAlert,
-  MessagesSquare,
-  Check,
+  OctagonAlert,
+  BriefcaseBusiness,
+  Users,
   ArrowUpRight,
+  BookOpen,
   History,
 } from '@lucide/vue'
 import type { Archive } from '../../shared/protocol.ts'
@@ -22,8 +26,31 @@ import Journal from './Journal.vue'
 import { language, languages, selectLanguage, t, type ErrorCode } from './i18n.ts'
 
 const props = defineProps<{ takeSecret: () => string }>()
+const themeKey = 'witness.theme'
+const dark = ref(false)
+try {
+  dark.value = localStorage.getItem(themeKey) === 'dark'
+} catch {
+  // При запрете хранилища начинаем со светлой темы.
+}
+watchEffect(() => {
+  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', dark.value ? '#17191B' : '#F5F3EF')
+})
+function toggleTheme() {
+  dark.value = !dark.value
+  try {
+    localStorage.setItem(themeKey, dark.value ? 'dark' : 'light')
+  } catch {
+    // Выбор действует до закрытия страницы.
+  }
+}
+
 const state = ref<'landing' | 'loading' | 'open' | 'error'>('landing')
 const failure = ref<{ code: ErrorCode; seq?: number }>()
+const critical = computed(() => failure.value?.code === 'broken' || failure.value?.code === 'challenge')
 const progress = ref<{ n: number; total: number; wait?: number }>()
 const notice = computed(() => {
   const err = failure.value
@@ -137,12 +164,12 @@ onUnmounted(() => {
   <header class="mast">
     <div class="wrap bar">
       <button class="brand" @click="close" :aria-label="t.home">
-        <span class="brand-icon"><Eye :size="23" /></span>
+        <span class="brand-icon" aria-hidden="true"></span>
         Witness
       </button>
       <div class="tools">
-        <button class="quiet" :aria-label="t.help" @click="help?.showModal()">
-          <CircleHelp :size="17" />{{ t.help }}
+        <button class="help" :aria-label="t.help" :title="t.help" @click="help?.showModal()">
+          <CircleHelp />{{ t.help }}
         </button>
         <div class="languages" role="group" :aria-label="t.language">
           <button
@@ -157,8 +184,24 @@ onUnmounted(() => {
             {{ code.toUpperCase() }}
           </button>
         </div>
-        <button v-if="state !== 'landing'" class="bordered" :aria-label="t.close" @click="close">
-          <X :size="16" />{{ t.close }}
+        <button
+          class="icon-button theme"
+          role="switch"
+          :aria-label="t.darkTheme"
+          :aria-checked="dark"
+          :title="dark ? t.lightTheme : t.darkTheme"
+          @click="toggleTheme"
+        >
+          <Sun v-if="dark" /><Moon v-else />
+        </button>
+        <button
+          v-if="state !== 'landing'"
+          class="bordered close"
+          :aria-label="t.close"
+          :title="t.close"
+          @click="close"
+        >
+          <X />{{ t.close }}
         </button>
       </div>
     </div>
@@ -166,81 +209,99 @@ onUnmounted(() => {
   <main class="wrap">
     <section v-if="state === 'landing'" class="intro">
       <div>
-        <div class="eyebrow"><LockKeyhole :size="15" /> {{ t.tagline }}</div>
+        <div class="eyebrow"><LockKeyhole /> {{ t.tagline }}</div>
         <h1>
           {{ t.headline }}<br />{{ t.subhead }} <em>{{ t.emphasis }}</em>
         </h1>
         <p>{{ t.intro }}</p>
         <label for="link">{{ t.linkLabel }}</label>
         <form @submit.prevent="paste" class="link-field" novalidate>
-          <Link2 :size="20" />
-          <input
-            id="link"
-            ref="field"
-            :placeholder="t.placeholder"
-            autocomplete="off"
-            type="password"
-            required
-            :aria-invalid="!!failure"
-            :aria-describedby="failure ? 'link-error' : undefined"
-            spellcheck="false"
-          />
-          <button class="primary" type="submit">{{ t.open }} <ArrowRight :size="17" /></button>
+          <div class="field" :class="{ invalid: failure }">
+            <Link2 />
+            <input
+              id="link"
+              ref="field"
+              :placeholder="t.placeholder"
+              autocomplete="off"
+              type="password"
+              required
+              :aria-invalid="!!failure"
+              :aria-describedby="failure ? 'link-error' : undefined"
+              spellcheck="false"
+            />
+          </div>
+          <button class="primary" type="submit">{{ t.open }} <ArrowRight /></button>
         </form>
-        <div id="link-error" role="alert" v-if="failure" class="failure">{{ notice }}</div>
+        <div id="link-error" role="alert" v-if="failure" class="failure"><TriangleAlert />{{ notice }}</div>
         <button class="demo-link" @click="load('', '', true)">
-          {{ t.example }} <ArrowUpRight :size="16" />
+          <BookOpen />{{ t.example }} <ArrowUpRight />
         </button>
       </div>
-      <div class="art" aria-hidden="true">
-        <div class="orbit"></div>
-        <div class="orbit small"></div>
-        <div class="sheet back"></div>
-        <div class="sheet">
-          <div class="mock-head">
-            <span class="mock-logo"><MessagesSquare :size="17" /></span>{{ t.mock.chat }}
-            <span class="dots">•••</span>
-          </div>
-          <div class="person">
-            <span>{{ t.mock.name[0] }}</span>{{ t.mock.name }} <small>14:21</small>
-          </div>
-          <div class="mock-copy">{{ t.mock.text }}</div>
-          <div class="revision">
-            <History :size="15" />{{ t.mock.previous }} <s>{{ t.mock.price }}</s>
-          </div>
-          <div class="skeleton"></div>
-          <div class="skeleton short"></div>
-        </div>
-        <div class="stamp">
-          <span><ShieldCheck :size="26" /></span>
+      <div class="preview card" aria-hidden="true">
+        <div class="preview-head">
+          <span class="avatar"><BriefcaseBusiness /></span>
           <div>
-            {{ t.mock.verified }}<small>{{ t.mock.count }}</small>
+            <strong>{{ t.mock.chat }}</strong>
+            <small>{{ t.mock.count }}</small>
+          </div>
+          <span class="verified"><ShieldCheck />{{ t.mock.verified }}</span>
+        </div>
+        <div class="preview-feed">
+          <div class="preview-row">
+            <span class="avatar">{{ t.mock.name[0] }}</span>
+            <div class="bubble">
+              <strong>{{ t.mock.name }}</strong>
+              <p class="body-text">{{ t.mock.text }}</p>
+              <div class="revision">
+                <History />{{ t.mock.previous }} <s>{{ t.mock.price }}</s>
+                <small>14:21</small>
+              </div>
+            </div>
+          </div>
+          <div class="preview-row">
+            <span class="avatar">{{ t.mock.replyName[0] }}</span>
+            <div class="bubble">
+              <strong>{{ t.mock.replyName }}</strong>
+              <div class="quote">
+                <b>{{ t.mock.name }}</b>
+                {{ t.mock.text }}
+              </div>
+              <p class="body-text">{{ t.mock.reply }} <small>14:23</small></p>
+            </div>
           </div>
         </div>
       </div>
     </section>
-    <div v-if="state === 'landing'" class="privacy"><KeyRound :size="19" />{{ t.privacy }}</div>
+    <div v-if="state === 'landing'" class="privacy"><KeyRound />{{ t.privacy }}</div>
     <section v-else-if="state !== 'open'" class="center card" aria-live="polite">
-      <LoaderCircle v-if="state === 'loading'" class="spin" :size="32" /><TriangleAlert v-else :size="32" />
-      <h2>{{ notice }}</h2>
+      <LoaderCircle v-if="state === 'loading'" class="spin" />
+      <OctagonAlert v-else-if="critical" class="critical" />
+      <TriangleAlert v-else class="warning" />
+      <h2 :class="state === 'error' && (critical ? 'critical' : 'warning')">{{ notice }}</h2>
       <button v-if="state === 'error'" class="primary" :disabled="delay > 0" @click="load('', '', demo)">
         {{ delay > 0 ? t.wait(delay) : t.retry }}
       </button>
     </section>
     <Journal v-else-if="archive" :archive="archive" :demo="demo" @reload="load('', '', demo)" />
+    <footer class="release-version">Witness v{{ version }}</footer>
   </main>
-  <dialog ref="help" class="card">
+  <dialog ref="help" class="card guide" aria-labelledby="help-title">
     <div class="dialogtitle">
-      <h2>{{ t.guide.title }}</h2>
-      <button class="quiet" :aria-label="t.guide.close" @click="help?.close()"><X :size="20" /></button>
+      <h2 id="help-title">{{ t.guide.title }}</h2>
+      <button class="icon-button" :aria-label="t.guide.close" @click="help?.close()"><X /></button>
     </div>
     <p><FileClock />{{ t.guide.record }}</p>
-    <p>{{ t.guide.groups }}</p>
     <p>
-      <a :href="t.guide.path" target="_blank" rel="noopener noreferrer">{{ t.guide.upgrade }}</a>
+      <Users />
+      <span
+        >{{ t.guide.groups }}
+        <a :href="t.guide.path + (dark ? '#dark' : '')" target="_blank" rel="noopener noreferrer">{{
+          t.guide.upgrade
+        }}</a>
+      </span>
     </p>
     <p><LockKeyhole />{{ t.guide.unlock }}</p>
-    <p><Check />{{ t.guide.check }}</p>
-    <p>{{ t.guide.access }}</p>
+    <p><ShieldCheck />{{ t.guide.check }}</p>
+    <p><KeyRound />{{ t.guide.access }}</p>
   </dialog>
 </template>

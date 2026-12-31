@@ -104,6 +104,7 @@ export function updateGroup(ctx: Context, out: Outbox, chat: Chat, snap: Snapsho
         "SELECT 1 FROM participants WHERE chat_id=? AND role IN ('admin','owner') AND consent=0 LIMIT 1",
       )
       .get(id)
+  if (chat.recording !== 'active') out.numbering.reset(chat.telegram_id)
   transition(ctx, chat, snap.reason ?? (missing ? 'consent' : null))
 }
 

@@ -1,58 +1,64 @@
 @import '@fontsource-variable/manrope';
 @import './style.css';
 
-a {
-  text-decoration: none;
-  color: var(--purple);
-  font-weight: 700;
-  font-size: 14px;
+#dark:not(:target) .in-dark,
+#dark:target .in-light {
+  display: none;
 }
-a:hover {
-  text-decoration: underline;
+.theme svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.brand {
-  color: inherit;
+@media (max-width: 440px) {
+  .bar .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .bar .help {
+    padding: 0 8px;
+  }
 }
 main.wrap {
   max-width: 720px;
   padding: clamp(32px, 6vw, 64px) 0;
-  color: #48566e;
-  line-height: 1.65;
-}
-h1,
-h2,
-h3,
-strong {
-  color: #19243e;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 h1 {
-  font-size: clamp(30px, 6vw, 48px);
+  font-size: clamp(28px, 6vw, 48px);
   text-wrap: balance;
-  margin: 12px 0 18px;
+  margin: 12px 0 16px;
 }
 .lead {
+  color: var(--dim);
   font-size: clamp(16px, 2.4vw, 18px);
 }
 .notice {
   margin-top: 20px;
-  padding: 14px 18px;
+  padding: 16px;
   background: var(--soft);
-  border-radius: 12px;
+  border-radius: 16px;
+}
+.notice strong {
+  color: var(--warning);
 }
 h2 {
   margin: 32px 0 8px;
-  font-size: clamp(21px, 4vw, 24px);
+  font-size: clamp(20px, 4vw, 24px);
   letter-spacing: -0.035em;
   line-height: 1.25;
 }
 ol {
   list-style: none;
-  padding: 0 clamp(16px, 4vw, 28px);
-  margin: 18px 0 0;
+  padding: 0 16px;
+  margin: 16px 0 0;
 }
 li {
   position: relative;
-  padding: 20px 0 20px 46px;
+  padding: 16px 0 16px 44px;
 }
 li + li {
   border-top: 1px solid var(--line);
@@ -64,16 +70,16 @@ li::before {
   width: 32px;
   line-height: 32px;
   text-align: center;
-  font-weight: 800;
+  font-weight: 700;
   background: var(--soft);
-  color: var(--purple);
+  color: var(--accent);
   border-radius: 50%;
 }
 h3 {
   font-size: 17px;
   line-height: 1.45;
   letter-spacing: -0.015em;
-  margin: 2px 0 5px;
+  margin: 4px 0;
 }
 section p + p {
   margin-top: 12px;

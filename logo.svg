@@ -104,10 +104,10 @@
          sodipodi:cy="494.14789"
          sodipodi:cx="205"
          id="path3774"
-         style="color:#000000;fill:none;stroke:#651b21;stroke-width:58.82009888;stroke-linecap:butt;stroke-linejoin:bevel;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;marker:none;visibility:visible;display:inline;overflow:visible;enable-background:accumulate"
+         style="color:#000000;fill:none;stroke:#C79F6B;stroke-width:58.82009888;stroke-linecap:butt;stroke-linejoin:bevel;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;marker:none;visibility:visible;display:inline;overflow:visible;enable-background:accumulate"
          sodipodi:type="arc" />
       <path
-         style="font-size:medium;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;text-indent:0;text-align:start;text-decoration:none;line-height:normal;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;text-anchor:start;baseline-shift:baseline;color:#000000;fill:#3e3e3e;fill-opacity:1;stroke:none;stroke-width:40;marker:none;visibility:visible;display:inline;overflow:visible;enable-background:accumulate;font-family:Sans;-inkscape-font-specification:Sans"
+         style="font-size:medium;font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;text-indent:0;text-align:start;text-decoration:none;line-height:normal;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;block-progression:tb;writing-mode:lr-tb;text-anchor:start;baseline-shift:baseline;color:#000000;fill:#1F2124;fill-opacity:1;stroke:none;stroke-width:40;marker:none;visibility:visible;display:inline;overflow:visible;enable-background:accumulate;font-family:Sans;-inkscape-font-specification:Sans"
          d="m 200,442.375 c -58,0 -110.28125,32.84375 -210.28125,92.84375 L -38.875,552.375 -10.28125,569.5 c 100,60 152.28125,92.875 210.28125,92.875 58,0 110.28125,-32.875 210.28125,-92.875 L 438.875,552.375 410.28125,535.21875 C 310.28125,475.21875 258,442.375 200,442.375 z m 0,40 c 37.37735,0 81.43516,22.97762 160.6875,70 -79.24731,47.01918 -123.31137,70 -160.6875,70 -37.37613,0 -81.44019,-22.98082 -160.6875,-70 79.25234,-47.02238 123.31015,-70 160.6875,-70 z"
          id="path2997"
          inkscape:connector-curvature="0" />

@@ -77,7 +77,9 @@ export async function restore(source: string, target: string, latestManifest: st
           throw new Error('checkpoint_mismatch')
       }
       // Копия может не содержать более поздние отзывы согласия.
-      db.exec('UPDATE participants SET consent=0,reconcile=1; UPDATE chats SET checked_at=NULL;')
+      db.exec(
+        'UPDATE participants SET consent=0,reconcile=1; UPDATE chats SET checked_at=NULL,last_run=NULL;',
+      )
     } finally {
       db.close()
     }

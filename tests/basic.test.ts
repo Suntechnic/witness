@@ -82,7 +82,9 @@ test('Отдельное согласие, правки и отзыв. Проп�
   expect(s.chat().recording).toBe('active')
   expect(kinds()).toEqual(['start', 'skipped', 'skipped', 'skipped', 'skipped', 'message', 'edit', 'skipped'])
   const archive = s.exportArchive()
-  for (const { record } of archive.records) if (record.kind === 'skipped') expect(record.data).toEqual({})
+  expect(
+    archive.records.filter(({ record }) => record.kind === 'skipped').map(({ record }) => record.data),
+  ).toEqual(['consent', 'consent', 'author', 'consent', 'consent'].map((reason) => ({ reason })))
   await flush()
   await flush()
   await flush()
@@ -100,8 +102,8 @@ test('Отдельное согласие, правки и отзыв. Проп�
   ]) {
     expect(display.includes(marker)).toBe(false)
   }
-  expect(display).toContain('Не записано сообщений: 4')
-  expect(display).toContain('Messages not recorded: 4')
+  expect(display).toContain('Всего пропусков — 4')
+  expect(display).toContain('Total skipped messages and edits — 4')
   expect(display).toContain('The author had not consented.')
   expect(display).toContain('Запись включена.')
   expect(display).toContain('Recording is on.')

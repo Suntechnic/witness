@@ -40,8 +40,13 @@ let browser
 try {
   // Уникальный локальный порт, в запросах нет токенов Telegram.
   const base = await app.listen({ host: '127.0.0.1', port })
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+  const health = await app.inject({ method: 'GET', url: '/health' })
+  assert.equal(health.statusCode, 200)
+  assert.equal(health.json().version, pkg.version)
+  assert.equal(health.json().ok, true)
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
+  const context = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1366, height: 900 } })
   const leaks = [],
     errors = []
   let fault = '',
@@ -96,8 +101,22 @@ try {
     assert.equal(await button.getAttribute('aria-pressed'), 'true')
     assert.equal(await page.locator('html').getAttribute('lang'), code)
   }
+  const themeSwitch = page.getByRole('switch')
+  async function checkTheme(dark) {
+    assert.equal(await themeSwitch.getAttribute('aria-checked'), String(dark))
+    assert.equal(
+      await page.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor),
+      dark ? 'rgb(23, 25, 27)' : 'rgb(245, 243, 239)',
+    )
+    assert.equal(
+      await page.locator('.mast').evaluate((el) => getComputedStyle(el).backgroundColor),
+      dark ? 'rgb(31, 33, 36)' : 'rgb(255, 255, 255)',
+    )
+  }
   await page.goto(base + '/')
+  await page.getByText('Witness v' + pkg.version, { exact: true }).waitFor()
   await page.evaluate(() => document.fonts.ready)
+  await checkTheme(false)
   await screenshot('home')
   await page.getByText('Как это работает').click()
   const guideLink = page.getByRole('link', { name: 'Как перейти в супергруппу' })
@@ -117,12 +136,16 @@ try {
     assert.equal(await page.locator('script, input').count(), 0)
     await page.evaluate(() => document.fonts.ready)
     await screenshot('supergroup-' + width)
+    await page.getByRole('link', { name: 'Тёмная тема' }).click()
+    assert.equal(await page.locator('html').evaluate((el) => getComputedStyle(el).colorScheme), 'dark')
     await page.getByRole('link', { name: 'English' }).click()
     await page.getByRole('heading', { name: 'How to upgrade to a supergroup' }).waitFor()
     await page.getByText('Turn on Slow Mode').waitFor()
     assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     assert.equal(await page.locator('script, input').count(), 0)
     await screenshot('supergroup-en-' + width)
+    await page.getByRole('link', { name: 'Light theme' }).click()
+    assert.equal(await page.locator('html').evaluate((el) => getComputedStyle(el).colorScheme), 'light')
     await page.getByRole('link', { name: 'Русский' }).click()
   }
   assert.equal(calls, beforeGuide)
@@ -136,8 +159,65 @@ try {
   assert(!page.url().includes('#'))
   assert(await page.evaluate(() => !localStorage.length && !sessionStorage.length))
   await screenshot('journal')
-  await page.getByText(/История версий/).click()
+  const messages = page.locator('article.message')
+  const firstFooter = messages.first().locator('.msg-footer')
+  const search = page.getByRole('searchbox')
+  const editedOnly = page.getByRole('button', { name: 'С правками' })
+  async function checkAvatars() {
+    const avatars = messages.locator('.msg-footer .avatar')
+    assert((await avatars.count()) > 0)
+    assert(
+      await avatars.evaluateAll((elements) =>
+        elements.every((el) => {
+          const avatar = el.getBoundingClientRect()
+          const bubble = el.closest('.message').getBoundingClientRect()
+          return (
+            avatar.left >= 0 &&
+            avatar.width > 0 &&
+            avatar.right + 8 === bubble.left &&
+            avatar.bottom === bubble.bottom
+          )
+        }),
+      ),
+      'Аватар должен быть снаружи слева у нижнего края сообщения',
+    )
+  }
+  async function jumpTo(seq, keyboard = false) {
+    const url = page.url()
+    const requests = calls
+    const jump = page.getByRole('button', { name: 'Перейти к сообщению #' + seq, exact: true })
+    if (keyboard) await jump.press('Enter')
+    else await jump.click()
+    const target = page.locator('article.message:focus')
+    assert.equal(await target.locator('.msg-footer .seq').innerText(), '#' + seq)
+    assert(
+      await target.evaluate((el) => {
+        const { top } = el.getBoundingClientRect()
+        return top >= 0 && top < window.innerHeight
+      }),
+    )
+    assert.equal(page.url(), url)
+    assert.equal(calls, requests)
+  }
+  assert.deepEqual(await messages.locator('.msg-footer > .seq:first-child').allTextContents(), ['#3', '#7'])
+  await checkAvatars()
+  // Telegram ID 41 относится к сообщению с оригиналом #2 и видимой правкой #3.
+  assert.equal(await messages.last().locator('.reply').innerText(), 'Ответ на сообщение #3')
+  await search.fill('Анна')
+  await editedOnly.click()
+  await jumpTo(3)
+  assert.equal(await search.inputValue(), 'Анна')
+  assert.equal(await editedOnly.getAttribute('aria-pressed'), 'true')
+  await editedOnly.click()
+  await search.fill('')
+  await firstFooter.locator('.seq').click()
+  assert.equal(await page.getByRole('searchbox').inputValue(), '')
+  // По одной правке у сообщения с оригиналом и у сообщения без него.
+  assert.deepEqual(await messages.locator('.expand').allInnerTexts(), ['1', '1'])
+  await firstFooter.getByRole('button', { name: /История версий/ }).click()
   await page.getByText('Оригинал · № 2').waitFor()
+  await checkAvatars()
+  await page.getByText('ID сообщения в Telegram 41').first().waitFor()
   await page.getByRole('searchbox').fill('#2')
   await page.getByText('Хэш записи № 2').waitFor()
   const beforeSwitch = calls
@@ -157,6 +237,19 @@ try {
     0,
   ])
   await screenshot('journal-en')
+  await page.getByText('Edited only').click()
+  await page.getByRole('switch', { name: 'Dark theme' }).press('Space')
+  await checkTheme(true)
+  assert.equal(await page.getByText('Edited only').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByRole('searchbox').inputValue(), '#2')
+  assert.equal(await page.locator('.digest code').innerText(), hash)
+  assert.equal(await page.locator('article > .body-text').innerText(), message)
+  assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), {
+    'witness.language': 'en',
+    'witness.theme': 'dark',
+  })
+  await page.getByText('Edited only').click()
+  await screenshot('journal-en-dark')
   await page.getByText('Download JSON').click()
   await page.getByText(/Anyone can read it without the key/).waitFor()
   const englishFile = page.waitForEvent('download')
@@ -169,18 +262,24 @@ try {
   await page.getByText('С правками').click()
   await page.getByText('Обновить').click()
   await page.getByText('Первоначальная версия неизвестна').waitFor()
+  await checkTheme(true)
+  await screenshot('journal-dark')
   await page.getByText('Скачать JSON').click()
   const file = page.waitForEvent('download')
   await page.getByText('Скачать файл').click()
   const result = JSON.parse(readFileSync(await (await file).path()))
   assert.deepEqual(result, fixture.export)
   await page.setViewportSize({ width: 360, height: 800 })
+  await screenshot('mobile-dark')
+  await themeSwitch.click()
+  await checkTheme(false)
   await screenshot('mobile')
   const writer = openDB(path, false)
   const event = normalize(
     {
       message_id: 41,
       chat: { id: Number(id) },
+      reply_to_message: { chat: { id: Number(id) }, message_id: 40 },
       date: 1800000001,
       from: { id: 123, first_name: 'Тест' },
       text:
@@ -193,20 +292,85 @@ try {
     false,
   )
   assert.deepEqual(event.data.entities, [])
+  const consecutive = ['Уточнение', 'Уточнение по срокам', 'Уточнение принято'].map((text, index) =>
+    normalize(
+      {
+        message_id: 42 + index,
+        chat: { id: Number(id) },
+        reply_to_message: index === 2 ? { chat: { id: Number(id) }, message_id: 41 } : undefined,
+        date: 1800000001,
+        from: { id: index === 2 ? 456 : 123, first_name: 'Тест' },
+        text,
+        entities:
+          index === 0
+            ? [
+                { type: 'blockquote', offset: 0, length: 9 },
+                { type: 'bold', offset: 0, length: 3 },
+              ]
+            : [],
+      },
+      false,
+    ),
+  )
   transaction(writer, () => {
-    for (const item of [{ kind: 'skipped', data: {} }, { kind: 'upgrade', data: {} }, event])
+    for (const item of [{ kind: 'skipped', data: {} }, { kind: 'upgrade', data: {} }, event, ...consecutive])
       append(writer, { chat_id: id, box_pk: decode(fixture.boxPk) }, last(writer, id), item, 1800000001000)
   })
   writer.close()
   await page.getByText('Обновить').click()
   await page.getByText(/witness-html-marker/).waitFor()
   await page.getByText('Группа стала супергруппой').waitFor()
-  await page.getByText('Пропуск сообщения · текст и автор не сохранены').waitFor()
-  assert.equal(await page.locator('article').count(), 3)
+  await page.getByText('Пропуск · причина не указана. Текст и автор не сохранены.').waitFor()
+  await page.locator('.event.info').getByText('Бот перезапущен', { exact: true }).waitFor()
+  assert.equal(await page.locator('.gap').count(), 0)
+  assert.equal(await messages.count(), 6)
+  // После перехода в супергруппу тот же Telegram ID 41 относится уже к записи #10.
+  assert.deepEqual(await messages.locator('.reply').allInnerTexts(), [
+    'Ответ на сообщение #3',
+    'Ответ на сообщение, которого нет в журнале',
+    'Ответ на сообщение #10',
+  ])
+  assert.equal(await messages.locator('.reply button').count(), 2)
+  const spacing = await messages.evaluateAll((elements) => {
+    const [first, second, third, fourth] = elements.slice(-4).map((el) => el.getBoundingClientRect())
+    return [second.top - first.bottom, third.top - second.bottom, fourth.top - third.bottom]
+  })
+  assert.deepEqual(spacing, [4, 4, 12])
+  assert.equal(await page.locator('.joined').count(), 2)
+  assert.equal(await page.locator('.joined .quote').innerText(), 'Уточнение')
+  assert.equal(await page.locator('.joined .quote .tg-bold').innerText(), 'Уто')
+  const numbersWith = (selector) =>
+    messages
+      .filter({ has: page.locator(selector) })
+      .locator('.msg-footer .seq')
+      .allTextContents()
+  assert.deepEqual(await numbersWith('.msg-top'), ['#3', '#7', '#10', '#13'])
+  assert.deepEqual(await numbersWith('.msg-footer .avatar'), ['#3', '#7', '#12', '#13'])
+  await page.getByRole('searchbox').fill('#11')
+  assert.deepEqual(await numbersWith('.msg-top'), ['#11'])
+  assert.deepEqual(await numbersWith('.msg-footer .avatar'), ['#11'])
+  const details = messages.getByRole('button', { name: 'Данные записи' })
+  assert.equal(await details.innerText(), '')
+  await details.click()
+  await page.getByText('Оригинал · № 11').waitFor()
+  await details.click()
+  await page.getByRole('searchbox').fill('Уточнение')
+  assert.deepEqual(await numbersWith('.msg-top'), ['#11', '#13'])
+  assert.deepEqual(await numbersWith('.msg-footer .avatar'), ['#12', '#13'])
+  assert.equal(await messages.locator('.reply').innerText(), 'Ответ на сообщение #10')
+  await screenshot('message-group')
+  await checkAvatars()
+  await jumpTo(10, true)
+  assert.equal(await search.inputValue(), '')
   await selectLanguage('en')
   await page.getByText('Group upgraded to a supergroup').waitFor()
-  await page.getByRole('searchbox').fill('message skipped')
-  await page.getByText('Message skipped · text and author not saved').waitFor()
+  await page.getByRole('button', { name: 'Go to message #10' }).waitFor()
+  await page.getByText('Reply to message #10').waitFor()
+  await page.getByText('Reply to a message not in this log').waitFor()
+  await page.getByRole('searchbox').fill('edit skipped')
+  await page
+    .getByText('Message or edit skipped · reason not recorded. Text and author were not saved.')
+    .waitFor()
   await selectLanguage('ru')
   await page.getByText('Ничего не найдено').waitFor()
   await page.getByRole('searchbox').fill('#8')
@@ -217,6 +381,7 @@ try {
   const updated = page.waitForEvent('download')
   await page.getByText('Скачать файл').click()
   const extended = JSON.parse(readFileSync(await (await updated).path()))
+  assert.equal(extended.records[12].record.data.replyToId, '41')
   assert.deepEqual(
     extended.records.slice(7, 9).map(({ record }) => [record.kind, record.data]),
     [
@@ -229,9 +394,105 @@ try {
     await page.setViewportSize({ width, height: 800 })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   }
+  // Ответ виден в поиске, цель без правок находится за пределами первых 80 элементов ленты.
+  const more = openDB(path, false)
+  transaction(more, () => {
+    for (let seq = 14; seq <= 94; seq++) {
+      const item = normalize(
+        {
+          message_id: seq + 31,
+          chat: { id: Number(id) },
+          date: 1800000001 + seq,
+          from: { id: 456, first_name: 'Тест' },
+          text: 'Тест ' + seq,
+          reply_to_message: seq === 94 ? { chat: { id: Number(id) }, message_id: 124 } : undefined,
+        },
+        seq === 94,
+      )
+      append(more, { chat_id: id, box_pk: decode(fixture.boxPk) }, last(more, id), item, 1800000100000)
+    }
+    const original = (messageId) => ({
+      kind: 'message',
+      data: { ...event.data, messageId, text: 'Тест нумерации' },
+    })
+    const covered = original('128')
+    covered.data.gapCovered = true
+    for (const item of [
+      covered,
+      original('131'),
+      { kind: 'skipped', data: { reason: 'consent' } },
+      { kind: 'restart', data: { mode: 'planned' } },
+      { kind: 'restart', data: { mode: 'unexpected' } },
+      { kind: 'pause', data: { reason: 'rights' } },
+    ])
+      append(more, { chat_id: id, box_pk: decode(fixture.boxPk) }, last(more, id), item, 1800000100000)
+  })
+  more.close()
+  await page.getByText('Обновить').click()
+  await page.getByText('Показать ещё').waitFor()
+  await search.fill('#94')
+  await editedOnly.click()
+  await jumpTo(93)
+  assert.equal(await search.inputValue(), '')
+  assert.equal(await editedOnly.getAttribute('aria-pressed'), 'false')
+  assert.equal(await page.locator('article.message:focus > .body-text').innerText(), 'Тест 93')
+  assert.equal(await page.locator('.gap.info').count(), 1)
+  await page
+    .locator('.gap.info')
+    .getByText(/не доказывает потерю/)
+    .waitFor()
+  const byLevel = (level, seq) => page.locator('.event.' + level).filter({ hasText: '#' + seq })
+  await byLevel('warning', 97)
+    .getByText(/нет согласия автора/)
+    .waitFor()
+  await byLevel('info', 98).getByText('Бот перезапущен', { exact: true }).waitFor()
+  await byLevel('warning', 99)
+    .getByText(/Часть сообщений могла/)
+    .waitFor()
+  await byLevel('critical', 100)
+    .getByText(/не хватает прав/)
+    .waitFor()
+  const colors = await Promise.all(
+    ['info', 'warning', 'critical'].map((level) =>
+      page
+        .locator('.event.' + level)
+        .first()
+        .evaluate((el) => getComputedStyle(el).color),
+    ),
+  )
+  assert.equal(new Set(colors).size, 3)
   await page.setViewportSize({ width: 360, height: 800 })
+  await selectLanguage('en')
+  await byLevel('warning', 97)
+    .getByText(/author had not consented/)
+    .waitFor()
+  await byLevel('info', 98).getByText('Bot restarted', { exact: true }).waitFor()
+  await byLevel('warning', 99)
+    .getByText(/Some messages may be missing/)
+    .waitFor()
+  await byLevel('critical', 100)
+    .getByText(/lacks the required/)
+    .waitFor()
+  await page
+    .locator('.gap.info')
+    .getByText(/does not prove/)
+    .waitFor()
+  await search.fill('had not consented')
+  assert.equal(await page.locator('.event').count(), 1)
+  await selectLanguage('ru')
   await page.getByText('Закрыть', { exact: true }).click()
   await screenshot('mobile-home')
+  await page.getByRole('switch', { name: 'Тёмная тема' }).click()
+  await page.reload()
+  await checkTheme(true)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.evaluate(() => document.fonts.ready)
+  await screenshot('home-dark')
+  await page.getByRole('button', { name: 'Как это работает' }).click()
+  assert.equal(await guideLink.getAttribute('href'), '/supergroup#dark')
+  await screenshot('help-dark')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 360, height: 800 })
   const before = calls
   await page.goto(base + '/c/' + id)
   await page.getByText('Откройте полную ссылку из группы').waitFor()
@@ -240,13 +501,18 @@ try {
   await page.getByText('Open the full link from the group').waitFor()
   await selectLanguage('ru')
   for (const [type, notice, translated] of [
-    ['tamper', /Проверка не пройдена · запись № 2/, /Verification failed · entry #2/],
+    [
+      'tamper',
+      /Не удалось проверить целостность журнала · запись № 2/,
+      /Could not verify log integrity · entry #2/,
+    ],
     ['offline', /Нет соединения/, /Could not connect/],
     ['rate', /Превышен лимит/, /Too many requests/],
   ]) {
     fault = type
     await page.goto(base + '/c/' + id + '#' + key)
     await page.getByText(notice).waitFor()
+    await page.locator(type === 'tamper' ? 'h2.critical' : type === 'rate' ? '.spin' : 'h2.warning').waitFor()
     const requests = calls
     await selectLanguage('en')
     await page.getByText(translated).waitFor()
@@ -265,6 +531,9 @@ try {
   await page.reload()
   await page.getByPlaceholder('Paste your Witness link').waitFor()
   assert.match(await page.title(), /Chat log/)
+  await checkTheme(true)
+  await themeSwitch.click()
+  await checkTheme(false)
   for (const width of [320, 360, 1366]) {
     await page.setViewportSize({ width, height: 800 })
     await screenshot('home-en-' + width)
@@ -283,6 +552,7 @@ try {
   await screenshot('mobile-log-en')
   await selectLanguage('ru')
   await screenshot('mobile-log-ru')
+  await checkAvatars()
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
   await page.goto(base + '/supergroup/en/')
   await page.getByRole('link', { name: 'Home', exact: true }).click()
@@ -295,18 +565,25 @@ try {
       contentType: 'text/html; charset=utf-8',
       headers: {
         'Content-Security-Policy':
-          "default-src 'none'; style-src 'sha256-pOHQhJO7vML2YIaMjob40Lauwn7UXL+iexQ3/OHBJwg='; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; style-src 'sha256-aqpdFetT6Mv5Fof+lLVZ8R77qECh03AYKpyfXki3y88='; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       },
       body: readFileSync(new URL('../docs/privacy.html', import.meta.url)),
     }),
   )
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(base + '/privacy')
   await page.getByRole('link', { name: 'English' }).click()
   await page.getByRole('heading', { name: 'Witness data policy' }).waitFor()
   await screenshot('privacy-en')
+  await page.getByRole('link', { name: 'Dark theme' }).click()
+  await page.setViewportSize({ width: 320, height: 800 })
   await page.getByRole('link', { name: 'Русский' }).click()
   await page.getByRole('heading', { name: 'Данные в Witness' }).waitFor()
   assert.equal(await page.locator('article:visible').count(), 1)
+  assert.equal(await page.locator('main').evaluate((el) => getComputedStyle(el).colorScheme), 'dark')
+  await screenshot('privacy-dark')
+  await page.getByRole('link', { name: 'Светлая тема' }).click()
+  assert.equal(await page.locator('main').evaluate((el) => getComputedStyle(el).colorScheme), 'light')
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -315,13 +592,16 @@ try {
     })
   })
   await page.goto(base + '/')
+  await checkTheme(false)
+  await themeSwitch.click()
+  await checkTheme(true)
   await selectLanguage('en')
   await page.getByText('View a sample log').waitFor()
   assert.equal(calls, afterLog)
   assert.deepEqual(errors, [])
   assert.deepEqual(leaks, [])
   console.log(
-    'Chromium — RU/EN, просмотр, проверка, версии, поиск, экспорт, изоляция, HTML, сбои сети и подмена, 320/360/1280/1366 px',
+    'Chromium — RU/EN, светлая и тёмная темы, группировка сообщений, просмотр, проверка, версии, поиск, экспорт, изоляция, HTML, сбои сети и подмена, 320/360/1280/1366 px',
   )
 } finally {
   await browser?.close()

@@ -64,11 +64,15 @@ export type Content = {
 }
 export const reasons = ['absent', 'rights', 'unknown', 'consent', 'policy'] as const
 export type Reason = (typeof reasons)[number]
+export const skipReasons = ['consent', 'author', 'invalid'] as const
+export type SkipReason = (typeof skipReasons)[number]
 export type JournalEvent =
-  | { kind: 'message' | 'edit'; data: Content }
+  | { kind: 'message'; data: Content & { gapCovered?: true } }
+  | { kind: 'edit'; data: Content }
   | { kind: 'pause'; data: { reason: Reason } }
-  | { kind: 'restart'; data: { lost: number | null } }
-  | { kind: 'start' | 'resume' | 'skipped' | 'upgrade'; data: Record<string, never> }
+  | { kind: 'restart'; data: { lost: number | null } | { mode: 'planned' | 'unexpected' } }
+  | { kind: 'skipped'; data: { reason?: SkipReason } }
+  | { kind: 'start' | 'resume' | 'upgrade'; data: Record<string, never> }
 export type Entry = JournalEvent & {
   v: 1
   chatId: string

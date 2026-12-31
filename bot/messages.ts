@@ -8,12 +8,12 @@ export const buttons = {
 export const replies = {
   yes: 'Согласие принято / Consent recorded',
   no: 'Согласие отозвано / Consent withdrawn',
-  info: 'Условия отправлены в группу / Terms sent to the group',
+  info: 'Условия появятся в группе / Terms will be posted in the group',
   unavailable: 'Кнопка недоступна / Button unavailable',
 }
 export const deliveryUnknown =
-  'Witness не получил подтверждения о доставке ссылки. Запись отключена. Если стартовый пост виден, администратор может нажать в нём кнопку. Если пост не доставлен, создайте новую группу.\n\n' +
-  'Witness could not confirm delivery of the link. Recording is off. If the welcome message is visible, an administrator can tap a button on it. If it never arrived, create a new group.'
+  '⛔ Witness не получил подтверждения доставки ссылки. Запись отключена. Если стартовый пост виден, администратор может нажать в нём кнопку. Если пост не доставлен, создайте новую группу.\n\n' +
+  '⛔ Witness could not confirm delivery of the link. Recording is off. If the welcome message is visible, an administrator can tap a button on it. If it never arrived, create a new group.'
 
 const ru = {
   rights: { pin: '«Закрепление сообщений»', ban: '«Блокировка пользователей»' },
@@ -26,37 +26,37 @@ const ru = {
         name +
         '.',
       '2. Включите ' + rights.join(' и ') + ' и сохраните изменения.',
-      'Я сам закреплю ссылку на журнал и кнопки согласия.',
+      'Я закреплю сообщение со ссылкой на журнал и кнопками согласия.',
       type === 'group'
-        ? 'Писать смогут все. Каждый сам решит, сохранять ли его сообщения.'
+        ? 'Для отправки сообщений согласие не требуется. Каждый сам решает, вести ли запись своих сообщений.'
         : 'В супергруппе запись начнётся после согласия владельца и всех администраторов, кроме ботов.',
     ].join('\n'),
   connected: 'Witness подключён.',
   group:
-    'Обычная группа. Писать можно без согласия. В этом случае я предупрежу о пропуске и отмечу его в журнале без текста и данных автора.\n\nРекомендуем использовать супергруппу. В ней я могу ограничить отправку до согласия, чтобы в журнале было меньше пропусков.',
+    'Обычная группа. Писать можно без согласия. Если согласия нет, я предупрежу группу. При включённой записи сохраню причину пропуска без текста и данных автора.\n\nРекомендуем использовать супергруппу. В ней я могу ограничить отправку до согласия, чтобы в журнале было меньше пропусков.',
   supergroup:
     'Супергруппа. Для записи нужно согласие владельца и всех администраторов, кроме ботов. Остальным участникам я ограничиваю отправку до согласия. Первое сообщение может прийти до применения запрета.',
   terms:
-    'Записываю текст и правки после согласия. Медиа не сохраняю. Удаление в Telegram не стирает историю. Отзыв остановит запись ваших новых сообщений и правок. Любой со ссылкой видит всю историю и будущую переписку.',
+    'Записываю текст и правки после согласия. Медиа не сохраняю. Удаление в Telegram не стирает историю. Отзыв остановит запись ваших новых сообщений и правок. Любой со ссылкой видит все прошлые и будущие записи журнала.',
   consent: 'Нажмите «Согласен», чтобы ваши сообщения попадали в журнал.',
   save: 'Сохраните ссылку. Её могут увидеть и новые участники. Потерянный ключ восстановить нельзя.',
-  conflict: 'Права изменены вручную. Проверьте их в группе.',
+  conflict: '⚠️ Ограничения участника изменились. Проверьте их в настройках группы.',
   upgraded: 'После перехода в супергруппу действуют прежняя ссылка и ваши согласия.',
-  state: { active: 'Запись включена.', waiting: 'Ожидаем начала записи.', paused: 'Запись на паузе.' },
+  state: { active: 'Запись включена.', waiting: 'Запись ещё не началась.', paused: 'Запись приостановлена.' },
   grant: {
     group: 'Дайте боту право «Закрепление сообщений» в настройках администраторов.',
     supergroup:
       'Дайте боту права «Закрепление сообщений» и «Блокировка пользователей» в настройках администраторов.',
   },
-  unknown: 'Проверяем состав администраторов.',
-  policy: 'Подключение этой группы отключено.',
-  skipped: (n: number) => (n === 1 ? 'Сообщение не записано.' : `Не записано сообщений: ${n}.`),
+  unknown: 'Не удалось проверить права бота или состав администраторов.',
+  policy: 'Witness отключён для этой группы.',
+  skipped: (n: number) => (n === 1 ? 'Пропущено одно сообщение или правка.' : `Всего пропусков — ${n}.`),
   causes: {
-    waiting: 'Запись ещё не началась.',
-    paused: 'В момент отправки запись была приостановлена.',
+    waiting: 'В момент получения запись ещё не началась.',
+    paused: 'В момент получения запись была приостановлена.',
     author: 'Не удалось определить автора.',
     consent: 'Не было согласия автора.',
-    invalid: 'Сообщение не соответствует формату журнала.',
+    invalid: 'Данные не соответствуют формату журнала.',
   },
 }
 
@@ -70,19 +70,19 @@ const en: typeof ru = {
       '2. Enable ' + rights.join(' and ') + ' and save.',
       'I’ll pin the log link and consent buttons.',
       type === 'group'
-        ? 'Everyone can post. Each member decides whether to record their messages.'
+        ? 'Posting does not require consent. Each member decides whether to have their messages recorded.'
         : 'Recording in a supergroup starts once the owner and all human administrators consent.',
     ].join('\n'),
   connected: 'Witness is connected.',
   group:
-    'Basic group. You can post without consent. I’ll notify the group and mark the gap in the log without saving the text or author.\n\nWe recommend upgrading to a supergroup. I can then restrict posting until members consent, leaving fewer gaps in the log.',
+    'Basic group. You can post without consent. I’ll notify the group. When recording is on, I’ll log the reason for skipping a message without its text or author.\n\nWe recommend upgrading to a supergroup. I can then restrict posting until members consent, leaving fewer gaps in the log.',
   supergroup:
     'Supergroup. Recording requires consent from the owner and all human administrators. I restrict posting for other members until they consent. Your first message may arrive before the restriction takes effect.',
   terms:
-    'I record text and edits after you consent. I skip media. Deleting a message in Telegram does not erase its history. Withdrawing consent stops me from recording your new messages and edits. Anyone with the link can read past and future messages.',
+    'I record text and edits after you consent. I skip media. Deleting a message in Telegram does not erase its history. Withdrawing consent stops me from recording your new messages and edits. Anyone with the link can read all past and future log entries.',
   consent: 'Tap “I agree” to include your messages in the log.',
   save: 'Save the link. New members may also see it. A lost key cannot be recovered.',
-  conflict: 'Permissions were changed manually. Check them in the group.',
+  conflict: '⚠️ A member’s restrictions have changed. Check the group settings.',
   upgraded: 'The original link and existing consents remain valid after the upgrade to a supergroup.',
   state: {
     active: 'Recording is on.',
@@ -93,15 +93,15 @@ const en: typeof ru = {
     group: 'Give the bot the “Pin Messages” permission in the administrator settings.',
     supergroup: 'Give the bot the “Pin Messages” and “Ban Users” permissions in the administrator settings.',
   },
-  unknown: 'Checking the list of administrators.',
+  unknown: 'Could not verify bot permissions or the administrator list.',
   policy: 'Witness is disabled for this group.',
-  skipped: (n) => (n === 1 ? 'Message not recorded.' : `Messages not recorded: ${n}.`),
+  skipped: (n) => (n === 1 ? 'Message or edit not recorded.' : `Total skipped messages and edits — ${n}.`),
   causes: {
     waiting: 'Recording had not started yet.',
-    paused: 'Recording was paused at the time.',
+    paused: 'Recording was paused on receipt.',
     author: 'Could not identify the author.',
     consent: 'The author had not consented.',
-    invalid: 'The message does not fit the log format.',
+    invalid: 'The data did not match the log format.',
   },
 }
 
@@ -152,7 +152,8 @@ export function termsPanel(chat: Chat, urls: Links, conflict: boolean) {
 
 export function stateText(chat: Chat, pending: string[]) {
   const state = bilingual((t) => {
-    const status = t.state[chat.recording]
+    const icon = chat.reason === 'rights' ? '⛔ ' : chat.recording === 'paused' ? '⚠️ ' : ''
+    const status = icon + t.state[chat.recording]
     if (chat.reason === 'rights') return status + ' ' + t.grant[chat.chat_type]
     if (chat.reason === 'unknown' || chat.reason === 'policy') return status + ' ' + t[chat.reason]
     return status
@@ -161,7 +162,7 @@ export function stateText(chat: Chat, pending: string[]) {
 }
 
 export function warningText(count: number, cause: Cause, batchId: number) {
-  return bilingual((t) => t.skipped(count) + ' ' + t.causes[cause]) + ' · #' + batchId
+  return bilingual((t) => '⚠️ ' + t.skipped(count) + ' ' + t.causes[cause]) + '\nСводка / Summary #' + batchId
 }
 
 export function confirmation(point?: { seq: number; receivedAt: number; digest: string }) {

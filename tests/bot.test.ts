@@ -151,10 +151,10 @@ test('B7 — семь пропусков, повтор Update, 429 и повто
   await s.engine.out.flush()
   s.advance(1500)
   await s.engine.out.flush()
-  expect(s.outgoing.some((m) => m.text.includes('сообщений: 7'))).toBe(false)
+  expect(s.outgoing.some((m) => m.text.includes('Всего пропусков — 7'))).toBe(false)
   s.advance(10000)
   await s.engine.out.flush()
-  expect(s.outgoing.filter((m) => m.text.includes('сообщений: 7'))).toHaveLength(1)
+  expect(s.outgoing.filter((m) => m.text.includes('Всего пропусков — 7'))).toHaveLength(1)
   expect(s.outgoing.at(-1)!.text).toContain('Анна')
 })
 
@@ -336,7 +336,7 @@ test('Двуязычный пост содержит одну ссылку с к
   const welcome = s.outgoing[0]
   expect(welcome.text.includes('Witness подключён.')).toBe(true)
   expect(welcome.text.includes('Witness is connected.')).toBe(true)
-  expect(welcome.text.includes('Anyone with the link can read past and future messages.')).toBe(true)
+  expect(welcome.text.includes('Anyone with the link can read all past and future log entries.')).toBe(true)
   expect(welcome.text.split('#' + s.link()).length).toBe(2)
   expect(welcome.markup?.inline_keyboard).toEqual([
     [{ text: 'Согласен / I agree', callback_data: s.button(1).callback_query.data }],
@@ -349,7 +349,7 @@ test('Двуязычный пост содержит одну ссылку с к
   expect(s.answers).toEqual([
     'Согласие принято / Consent recorded',
     'Согласие отозвано / Consent withdrawn',
-    'Условия отправлены в группу / Terms sent to the group',
+    'Условия появятся в группе / Terms will be posted in the group',
     'Кнопка недоступна / Button unavailable',
   ])
   await s.update({ message: text(10, 'пропуск') })
@@ -359,8 +359,8 @@ test('Двуязычный пост содержит одну ссылку с к
   }
   expect(s.outgoing.slice(1).some((m) => m.text.includes(s.link()))).toBe(false)
   const warning = s.outgoing.at(-1)!
-  expect(warning.text).toContain('Сообщение не записано.')
-  expect(warning.text).toContain('Message not recorded.')
+  expect(warning.text).toContain('Пропущено одно сообщение или правка.')
+  expect(warning.text).toContain('Message or edit not recorded.')
   expect(warning.markup?.inline_keyboard).toEqual([
     [{ text: 'Показать условия / View terms', callback_data: s.button(1, 'info').callback_query.data }],
   ])

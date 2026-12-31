@@ -8,6 +8,7 @@ import { ready } from '../shared/protocol.ts'
 import { retrySeconds } from './context.ts'
 import { Metrics } from './metrics.ts'
 import { Engine } from './engine.ts'
+import { release } from '../shared/release.ts'
 
 async function start() {
   const path = dbPath()
@@ -65,8 +66,10 @@ async function start() {
     canInitialize = true,
     failureCount = 0,
     measured = 0
+  const shutdown = new AbortController()
   const stop = () => {
     stopping = true
+    shutdown.abort()
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
@@ -83,7 +86,7 @@ async function start() {
   })
   let first = true
   try {
-    console.info('polling_started')
+    console.info('polling_started', JSON.stringify(release))
     while (!stopping) {
       try {
         if (Date.now() - measured > 60000) {
@@ -91,6 +94,7 @@ async function start() {
           canInitialize = metrics.report(path, db)
         }
         await bot.tick(first)
+        if (stopping) break
         const offset = first ? undefined : bot.offset()
         const updates = await api.getUpdates({
           offset,
@@ -113,9 +117,13 @@ async function start() {
         failureCount++
         metrics.retries++
         console.error('polling_retry')
-        await sleep(1000 * (retrySeconds(e) || Math.min(30, 2 ** Math.min(5, failureCount))))
+        const delay = retrySeconds(e) || Math.min(30, 2 ** Math.min(5, failureCount))
+        await sleep(delay * 1000, undefined, { signal: shutdown.signal }).catch((error) => {
+          if (!stopping) throw error
+        })
       }
     }
+    bot.finishRun()
   } finally {
     db.close()
   }

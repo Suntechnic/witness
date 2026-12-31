@@ -10,6 +10,8 @@ FROM build AS production
 RUN --network=none npm prune --offline --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24-bookworm-slim AS runtime
+ARG WITNESS_COMMIT
+ENV WITNESS_COMMIT=${WITNESS_COMMIT}
 WORKDIR /app
 RUN mkdir /data /backups && chown node:node /data /backups && chmod 700 /data /backups
 COPY --from=production /app/node_modules ./node_modules

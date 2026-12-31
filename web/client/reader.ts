@@ -9,6 +9,7 @@ import {
   type Archive,
   type Page,
   reasons,
+  skipReasons,
   pack,
   zeroHash,
   encode,
@@ -16,8 +17,7 @@ import {
   type Keys,
 } from '../../shared/protocol.ts'
 
-type ObjectMap = Record<string, unknown>
-function exact(x: unknown, keys: string): x is ObjectMap {
+function exact(x: unknown, keys: string): boolean {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return false
   const expected = keys ? keys.split(' ') : []
   return Object.keys(x).length === expected.length && expected.every((k) => Object.hasOwn(x, k))
@@ -28,9 +28,10 @@ const id = (x: unknown) =>
 const validString = (x: unknown): x is string => typeof x === 'string' && x.isWellFormed()
 const nullable = (x: unknown) => x === null || id(x)
 
-function content(c: Content) {
+function content(c: Content & { gapCovered?: true }, original = false) {
+  const keys = 'messageId replyToId threadId author sentAt editedAt text redacted entities'
   return (
-    exact(c, 'messageId replyToId threadId author sentAt editedAt text redacted entities') &&
+    (exact(c, keys) || (original && exact(c, keys + ' gapCovered') && c.gapCovered === true)) &&
     id(c.messageId) &&
     nullable(c.replyToId) &&
     nullable(c.threadId) &&
@@ -52,15 +53,18 @@ function event(r: Entry) {
   switch (r.kind) {
     case 'start':
     case 'resume':
-    case 'skipped':
     case 'upgrade':
       return exact(r.data, '')
+    case 'skipped':
+      return exact(r.data, '') || (exact(r.data, 'reason') && skipReasons.includes(r.data.reason!))
     case 'restart':
+      if ('mode' in r.data)
+        return exact(r.data, 'mode') && (r.data.mode === 'planned' || r.data.mode === 'unexpected')
       return exact(r.data, 'lost') && (r.data.lost === null || nat(r.data.lost))
     case 'pause':
       return exact(r.data, 'reason') && reasons.includes(r.data.reason)
     case 'message':
-      return content(r.data) && r.data.editedAt === null
+      return content(r.data, true) && r.data.editedAt === null
     case 'edit':
       return content(r.data)
     default:

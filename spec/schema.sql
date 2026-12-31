@@ -18,7 +18,7 @@ CREATE TABLE chats (
     recording     TEXT NOT NULL DEFAULT 'waiting' CHECK(recording IN ('waiting','active','paused')),
     reason        TEXT CHECK(reason IN ('absent','rights','unknown','consent','policy')),
     checked_at    INTEGER,
-    last_run      TEXT,
+    last_run      TEXT, -- running:<UUID>, clean:<UUID> или прежний UUID без отметки завершения
     confirmed_seq INTEGER NOT NULL DEFAULT 0 CHECK(confirmed_seq >= 0),
     CHECK((publication IN ('sent','ready')) = (start_msg_id IS NOT NULL)),
     CHECK(recording = 'waiting' OR publication = 'ready'),

@@ -14,6 +14,8 @@ services:
     build:
       context: .
       network: ${BUILD_NETWORK:-default}
+      args:
+        WITNESS_COMMIT: ${WITNESS_COMMIT:-}
       target: bot
     environment:
       <<: *common
@@ -35,6 +37,8 @@ services:
     build:
       context: .
       network: ${BUILD_NETWORK:-default}
+      args:
+        WITNESS_COMMIT: ${WITNESS_COMMIT:-}
       target: web
     environment:
       <<: *common

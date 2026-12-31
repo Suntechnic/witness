@@ -12,6 +12,13 @@ export default defineConfig({
     target: 'es2022',
     assetsInlineLimit: 0,
     rollupOptions: {
+      output: {
+        // Страница /privacy обращается к логотипу, иконке вкладки и шрифту по постоянным адресам.
+        assetFileNames: ({ names }) =>
+          names.some((name) => /^(logo\.(svg|png)|manrope-(latin|cyrillic)-wght-normal\.woff2)$/.test(name))
+            ? 'assets/[name][extname]'
+            : 'assets/[name]-[hash][extname]',
+      },
       input: ['index.html', 'supergroup.html', 'supergroup/en.html'].map((file) =>
         resolve(import.meta.dirname, 'web/client', file),
       ),

@@ -63,7 +63,26 @@ def check_export():
         for field in ("author", "messageId", "text", "sentAt", "reason"):
             record["data"] = {field: "лишнее"}
             require(not validator.is_valid(changed), f"Недопустимое поле {kind}.{field}")
-    for pos, extra in [(0, {"text": "скрытый текст"}), (1, {"editedAt": 5}),
+    for kind, field, values in [
+        ("skipped", "reason", ("consent", "author", "invalid")),
+        ("restart", "mode", ("planned", "unexpected")),
+        ("restart", "lost", (None, 0, 3)),
+    ]:
+        changed = copy.deepcopy(sample["export"])
+        record = changed["records"][0]["record"]
+        record["kind"] = kind
+        for value in values:
+            record["data"] = {field: value}
+            validator.validate(changed)
+            record["data"]["text"] = "лишнее"
+            require(not validator.is_valid(changed), f"Лишнее поле {kind}")
+        record["data"] = {field: "unknown"}
+        require(not validator.is_valid(changed), f"Недопустимое значение {kind}.{field}")
+    changed = copy.deepcopy(sample["export"])
+    changed["records"][1]["record"]["data"]["gapCovered"] = True
+    validator.validate(changed)
+    for pos, extra in [(1, {"gapCovered": False}), (2, {"gapCovered": True}),
+                       (5, {"mode": "planned"}), (0, {"text": "скрытый текст"}), (1, {"editedAt": 5}),
                        (2, {"reply_to_message": {}}), (3, {"reason": "другое"})]:
         invalid = copy.deepcopy(sample["export"])
         invalid["records"][pos]["record"]["data"].update(extra)

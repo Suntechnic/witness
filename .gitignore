@@ -21,3 +21,6 @@ dist/
 coverage/
 playwright-report/
 test-results/
+
+# Метаданные сборки выпуска
+/release-commit

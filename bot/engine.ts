@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ChatMember, Message, Update } from 'grammy/types'
 import { all, get, last, transaction } from '../shared/store.ts'
-import { isChat } from '../shared/protocol.ts'
+import { isChat, type SkipReason } from '../shared/protocol.ts'
 import {
   chatFor,
   failure,
@@ -54,7 +54,8 @@ const contentFields = [
 export class Engine {
   ctx: Context
   out: Outbox
-  run = randomUUID()
+  private readonly runId = randomUUID()
+  private readonly run = 'running:' + this.runId
   initialized: number[] = []
   private lastTick = 0
   private nextDiscovery = 0
@@ -124,11 +125,22 @@ export class Engine {
     await this.setup(id, live.type)
     return id
   }
+  // Один писатель. Остановка помечает только журналы, которые обработал этот запуск.
+  finishRun() {
+    this.ctx.db.prepare('UPDATE chats SET last_run=? WHERE last_run=?').run('clean:' + this.runId, this.run)
+  }
   private startRun(chat: Chat) {
     if (chat.last_run === this.run) return
     const { db, clock } = this.ctx
-    if (chat.recording !== 'waiting')
-      append(db, chat, last(db, chat.chat_id), { kind: 'restart', data: { lost: null } }, clock())
+    if (chat.recording !== 'waiting') {
+      // У прежнего формата (UUID без метки) нет сведений о завершении.
+      const data = chat.last_run?.startsWith('clean:')
+        ? { mode: 'planned' as const }
+        : chat.last_run?.startsWith('running:')
+          ? { mode: 'unexpected' as const }
+          : { lost: null }
+      append(db, chat, last(db, chat.chat_id), { kind: 'restart', data }, clock())
+    }
     db.prepare('UPDATE chats SET last_run=? WHERE chat_id=?').run(this.run, chat.chat_id)
     db.prepare("UPDATE participants SET reconcile=1 WHERE chat_id=? AND role='member'").run(chat.chat_id)
   }
@@ -137,9 +149,9 @@ export class Engine {
       { db } = ctx,
       id = chat.chat_id
     if (!contentFields.some((k) => k in msg)) return
-    const skip = (cause: 'author' | 'consent' | 'invalid') => {
+    const skip = (cause: SkipReason) => {
       if (chat.chat_type === 'group' && chat.recording === 'active')
-        append(db, chat, last(db, id), { kind: 'skipped', data: {} }, at)
+        append(db, chat, last(db, id), { kind: 'skipped', data: { reason: cause } }, at)
       warning(ctx, id, cause)
     }
     if (msg.sender_chat || !msg.from) return skip('author')
@@ -155,7 +167,11 @@ export class Engine {
     if (!p?.consent) return skip('consent')
     if (!msg.text) return
     const event = normalize(msg, edit)
-    if (!event || !msg.message_id || !append(db, chat, last(db, id), event, at)) skip('invalid')
+    if (!event) return skip('invalid')
+    if (event.kind === 'message' && this.out.numbering.covered(chat.telegram_id, msg.message_id))
+      event.data.gapCovered = true
+    if (!append(db, chat, last(db, id), event, at)) return skip('invalid')
+    return event.kind
   }
 
   async process(u: Update) {
@@ -213,6 +229,7 @@ export class Engine {
         }
       }
     }
+    let recorded = false
     transaction(db, () => {
       if (chat && chat.publication === 'ready') {
         this.startRun(chat)
@@ -228,7 +245,8 @@ export class Engine {
         }
         if (snapshot) updateGroup(ctx, this.out, chat, snapshot, decision)
         if (mine && stored?.publication === 'ready' && !failure(mine, chat.chat_type)) status(ctx, id)
-        if (msg && !target) this.message(chatFor(db, id)!, msg, !!u.edited_message, at)
+        if (msg && !target)
+          recorded = this.message(chatFor(db, id)!, msg, !!u.edited_message, at) === 'message'
       }
       db.prepare('INSERT INTO receipts VALUES(?,?,?)').run(epoch, u.update_id, at)
       db.prepare('UPDATE polling SET epoch=?, last_id=?, last_at=? WHERE singleton=1').run(
@@ -237,6 +255,10 @@ export class Engine {
         at,
       )
     })
+    if (chat?.publication === 'ready' && msg && !target) {
+      if (recorded) this.out.numbering.recorded(telegramId, msg.message_id)
+      else this.out.numbering.observe(telegramId, msg.message_id)
+    }
     if (cb) {
       const text = replies[decision?.action ?? 'unavailable']
       await api.answerCallbackQuery(cb.id, { text }).catch(() => {})

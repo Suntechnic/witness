@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html id="dark" lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#f6f7fb" />
+    <link rel="icon" href="../../../logo.png" type="image/png" sizes="256x256" />
     <title>How to upgrade to a Telegram supergroup · Witness</title>
     <link rel="stylesheet" href="/supergroup.css" />
   </head>
@@ -12,28 +12,27 @@
     <header class="mast">
       <div class="wrap bar">
         <a class="brand" href="/?lang=en" aria-label="Witness, home">
-          <span class="brand-icon">
-            <svg
-              width="23"
-              height="23"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              aria-hidden="true"
-            >
-              <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </span>
+          <span class="brand-icon" aria-hidden="true"></span>
           Witness
         </a>
         <div class="tools">
-          <a href="/?lang=en">Home</a>
+          <a class="help" href="/?lang=en">Home</a>
           <nav class="languages" aria-label="Language">
-            <a href="/supergroup" lang="ru" hreflang="ru" aria-label="Русский">RU</a>
+            <a class="in-light" href="/supergroup" lang="ru" hreflang="ru" aria-label="Русский">RU</a>
+            <a class="in-dark" href="/supergroup#dark" lang="ru" hreflang="ru" aria-label="Русский">RU</a>
             <span aria-current="page" aria-label="English">EN</span>
           </nav>
+          <a class="theme in-light" href="#dark" aria-label="Dark theme" title="Dark theme">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.9 13A9 9 0 1 1 11 3.1 7 7 0 0 0 20.9 13Z" />
+            </svg>
+          </a>
+          <a class="theme in-dark" href="#" aria-label="Light theme" title="Light theme">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+            </svg>
+          </a>
         </div>
       </div>
     </header>

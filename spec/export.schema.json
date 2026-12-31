@@ -66,6 +66,7 @@
       "additionalProperties": false,
       "required": [ "messageId", "replyToId", "threadId", "author", "sentAt", "editedAt", "text", "redacted", "entities" ],
       "properties": {
+        "gapCovered": { "const": true },
         "messageId": { "$ref": "#/$defs/id" },
         "replyToId": {
           "oneOf": [
@@ -105,7 +106,25 @@
         }
       }
     },
+    "skipped": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reason": { "enum": [ "consent", "author", "invalid" ] }
+      }
+    },
     "restart": {
+      "oneOf": [
+        { "$ref": "#/$defs/legacyRestart" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [ "mode" ],
+          "properties": { "mode": { "enum": [ "planned", "unexpected" ] } }
+        }
+      ]
+    },
+    "legacyRestart": {
       "type": "object",
       "additionalProperties": false,
       "required": [ "lost" ],
@@ -145,9 +164,15 @@
         {
           "properties": {
             "kind": {
-              "enum": [ "start", "resume", "skipped", "upgrade" ]
+              "enum": [ "start", "resume", "upgrade" ]
             },
             "data": { "$ref": "#/$defs/empty" }
+          }
+        },
+        {
+          "properties": {
+            "kind": { "const": "skipped" },
+            "data": { "$ref": "#/$defs/skipped" }
           }
         },
         {
@@ -180,7 +205,12 @@
         {
           "properties": {
             "kind": { "const": "edit" },
-            "data": { "$ref": "#/$defs/content" }
+            "data": {
+              "allOf": [
+                { "$ref": "#/$defs/content" },
+                { "not": { "required": [ "gapCovered" ] } }
+              ]
+            }
           }
         }
       ]

@@ -1,0 +1,105 @@
+// Witness · схема SQLite v2 · протокол v1. Условия CHECK и исполняемая схема находятся в schema.sql.
+// Все таблицы STRICT. У journal, participants, group_upgrades и receipts нет rowid.
+// Время в служебных таблицах и received_at указано в миллисекундах Unix.
+
+Project Witness {
+  database_type: 'SQLite'
+  Note: 'Модель для просмотра. Для создания базы и установки триггеров используйте schema.sql.'
+}
+
+Table chats {
+  chat_id TEXT [pk, not null, note: 'Постоянный ID журнала из ссылки']
+  chat_type TEXT [not null, default: 'supergroup', note: 'group или supergroup']
+  setup_id BLOB [not null, unique, note: 'Идентификатор подключения, 16 байт']
+  box_pk BLOB [not null, note: 'Открытый ключ шифрования, 32 байта']
+  sign_pk BLOB [not null, note: 'Открытый ключ проверки подписи, 32 байта']
+  publication TEXT [not null, note: 'Публикация ссылки · sending, sent, uncertain, ready']
+  start_msg_id INTEGER [note: 'Номер сообщения со ссылкой']
+  recording TEXT [not null, default: 'waiting', note: 'Состояние записи · waiting, active, paused']
+  reason TEXT [note: 'Причина паузы · absent, rights, unknown, consent, policy']
+  checked_at INTEGER [note: 'Последняя проверка состояния группы']
+  last_run TEXT [note: 'Метка запуска running или штатной остановки clean с UUID. Старый UUID без метки не указывает исход']
+  confirmed_seq INTEGER [not null, default: 0, note: 'Номер последней опубликованной контрольной точки']
+
+  Note: 'Триггер fixed_keys запрещает менять chat_id, setup_id, box_pk и sign_pk.'
+}
+
+Table journal {
+  chat_id TEXT [not null]
+  seq INTEGER [not null, note: 'Номер события в журнале, начиная с 1']
+  received_at INTEGER [not null, note: 'Время приёма ботом']
+  digest BLOB [not null, note: 'Хэш BLAKE2b канонической записи до шифрования, 32 байта']
+  ciphertext BLOB [not null, note: 'Зашифрованная запись, включая тип события и предыдущий хэш']
+
+  indexes {
+    (chat_id, seq) [pk]
+  }
+  Note: 'Триггер require_next_seq требует следующий номер. forbid_update и forbid_delete запрещают изменение и удаление.'
+}
+
+Table group_upgrades {
+  group_id TEXT [pk, not null, note: 'Исходный ID группы']
+  supergroup_id TEXT [not null, unique, note: 'Новый ID для запросов к Telegram']
+}
+
+Table pending_chats {
+  chat_id TEXT [pk, not null]
+  next_check INTEGER [not null, note: 'Время следующей попытки подключения']
+}
+
+Table participants {
+  chat_id TEXT [not null]
+  user_id TEXT [not null, note: 'ID пользователя Telegram']
+  role TEXT [not null, note: 'Роль · owner, admin, member, left']
+  consent INTEGER [not null, default: 0, note: 'Согласие на запись, 0 или 1']
+  changed_at INTEGER [not null]
+  prior_mask TEXT [note: 'Права до ограничения ботом, JSON']
+  prior_until INTEGER [note: 'Срок прежнего ограничения. Ноль означает бессрочное ограничение']
+  bot_mask TEXT [note: 'Права, установленные ботом, JSON']
+  reconcile INTEGER [not null, default: 0, note: 'Нужна сверка прав, 0 или 1']
+
+  indexes {
+    (chat_id, user_id) [pk]
+  }
+}
+
+Table polling {
+  singleton INTEGER [pk, not null, note: 'Единственное допустимое значение 1']
+  epoch INTEGER [not null, default: 0, note: 'Период нумерации обновлений']
+  last_id INTEGER [note: 'Последний обработанный update_id']
+  last_at INTEGER [note: 'Время последней обработки']
+
+  Note: 'При создании БД добавляется одна строка с singleton = 1.'
+}
+
+Table receipts {
+  epoch INTEGER [not null]
+  update_id INTEGER [not null]
+  decided_at INTEGER [not null, note: 'Время обработки обновления Telegram']
+
+  indexes {
+    (epoch, update_id) [pk]
+    decided_at [name: 'receipts_age']
+  }
+}
+
+Table outbox {
+  batch_id INTEGER [pk, not null, increment]
+  chat_id TEXT [not null]
+  kind TEXT [not null, note: 'Вид уведомления · warning, confirm, status']
+  reason TEXT [note: 'Причина предупреждения · waiting, paused, author, consent, invalid']
+  quantity INTEGER [not null, note: 'Количество или код панели статуса']
+  ref_seq INTEGER [note: 'Номер для подтверждения. Ноль допустим для пустого журнала']
+  state TEXT [not null, default: 'pending', note: 'Состояние отправки · pending, sending']
+  created_at INTEGER [not null]
+  next_try INTEGER [not null, note: 'Время следующей отправки']
+
+  indexes {
+    (next_try, batch_id) [name: 'due_batch']
+  }
+  Note: 'Частичный индекс one_pending_warning обеспечивает уникальность (chat_id, reason) только для kind = warning и state = pending.'
+}
+
+Ref: journal.chat_id > chats.chat_id
+Ref: participants.chat_id > chats.chat_id
+Ref: outbox.chat_id > chats.chat_id

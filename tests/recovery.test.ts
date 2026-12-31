@@ -46,7 +46,11 @@ test.each(['before', 'after'])('C3 — обрыв процесса %s COMMIT', a
   s.restart()
   await s.engine.tick(true)
   await s.update({ message: text(18, 'контроль') }, 123)
-  const entries = s.exportArchive().records.filter((v) => v.record.kind === 'message')
+  const journal = s.exportArchive().records
+  expect(journal.filter((v) => v.record.kind === 'restart').at(-1)?.record.data).toEqual({
+    mode: 'unexpected',
+  })
+  const entries = journal.filter((v) => v.record.kind === 'message')
   expect(entries).toHaveLength(1)
   expect(s.engine.offset()).toBe(124)
 })
@@ -75,6 +79,7 @@ test('E5 — восстановление по манифесту, доступ 
   const db = openDB(target, true)
   try {
     expect(memberFor(db, id, '3')!.consent).toBe(0)
+    expect(db.prepare('SELECT last_run FROM chats').get()?.last_run).toBeNull()
     expect(last(db, id)).toEqual(last(s.db, id))
     const { seq, digest } = last(db, id)
     expect(

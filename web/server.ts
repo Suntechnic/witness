@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { makeAPI } from './api.ts'
+import { release } from '../shared/release.ts'
 
 export async function webServer(db: DatabaseSync, origin: string, trustedProxy?: string) {
   const app = await makeAPI({ db, origin, trustedProxy })
@@ -22,6 +23,7 @@ export async function webServer(db: DatabaseSync, origin: string, trustedProxy?:
     js: 'text/javascript',
     css: 'text/css',
     woff2: 'font/woff2',
+    png: 'image/png',
     svg: 'image/svg+xml',
     wasm: 'application/wasm',
   }
@@ -33,7 +35,7 @@ export async function webServer(db: DatabaseSync, origin: string, trustedProxy?:
   }
   app.get('/health', (_req, reply) => {
     db.prepare('SELECT seq FROM journal LIMIT 1').get()
-    return reply.send({ ok: true })
+    return reply.send({ ok: true, ...release })
   })
   return app
 }

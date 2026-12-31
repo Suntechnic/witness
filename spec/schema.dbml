@@ -1,4 +1,4 @@
-// Witness · схема SQLite v2 · протокол v1. Условия CHECK и исполняемая схема находятся в schema.sql.
+// Witness · схема SQLite v3 · протокол v1. Условия CHECK и исполняемая схема находятся в schema.sql.
 // Все таблицы STRICT. У journal, participants, group_upgrades и receipts нет rowid.
 // Время в служебных таблицах и received_at указано в миллисекундах Unix.
 
@@ -18,9 +18,15 @@ Table chats {
   recording TEXT [not null, default: 'waiting', note: 'Состояние записи · waiting, active, paused']
   reason TEXT [note: 'Причина паузы · absent, rights, unknown, consent, policy']
   checked_at INTEGER [note: 'Последняя проверка состояния группы']
+  next_check INTEGER [not null, default: 0, note: 'Срок проверки состояния']
+  failures INTEGER [not null, default: 0, note: 'Ошибок проверки подряд']
+  paused_at INTEGER [note: 'Начало неопределённости']
   last_run TEXT [note: 'Метка запуска running или штатной остановки clean с UUID. Старый UUID без метки не указывает исход']
   confirmed_seq INTEGER [not null, default: 0, note: 'Номер последней опубликованной контрольной точки']
 
+  indexes {
+    next_check [name: 'due_check']
+  }
   Note: 'Триггер fixed_keys запрещает менять chat_id, setup_id, box_pk и sign_pk.'
 }
 
@@ -45,6 +51,9 @@ Table group_upgrades {
 Table pending_chats {
   chat_id TEXT [pk, not null]
   next_check INTEGER [not null, note: 'Время следующей попытки подключения']
+  indexes {
+    next_check [name: 'due_connection']
+  }
 }
 
 Table participants {
@@ -56,10 +65,12 @@ Table participants {
   prior_mask TEXT [note: 'Права до ограничения ботом, JSON']
   prior_until INTEGER [note: 'Срок прежнего ограничения. Ноль означает бессрочное ограничение']
   bot_mask TEXT [note: 'Права, установленные ботом, JSON']
+  retry_at INTEGER [not null, default: 0, note: 'Срок сверки прав участника']
   reconcile INTEGER [not null, default: 0, note: 'Нужна сверка прав, 0 или 1']
 
   indexes {
     (chat_id, user_id) [pk]
+    (retry_at, chat_id) [name: 'due_member', note: 'Частичный индекс для участников на сверке']
   }
 }
 
@@ -67,6 +78,7 @@ Table polling {
   singleton INTEGER [pk, not null, note: 'Единственное допустимое значение 1']
   epoch INTEGER [not null, default: 0, note: 'Период нумерации обновлений']
   last_id INTEGER [note: 'Последний обработанный update_id']
+  live_at INTEGER [note: 'Последняя сохранённая отметка связи с Telegram']
   last_at INTEGER [note: 'Время последней обработки']
 
   Note: 'При создании БД добавляется одна строка с singleton = 1.'
@@ -92,6 +104,8 @@ Table outbox {
   ref_seq INTEGER [note: 'Номер для подтверждения. Ноль допустим для пустого журнала']
   state TEXT [not null, default: 'pending', note: 'Состояние отправки · pending, sending']
   created_at INTEGER [not null]
+  paused_at INTEGER [note: 'Начало интервала неопределённости']
+  resumed_at INTEGER [note: 'Конец интервала неопределённости']
   next_try INTEGER [not null, note: 'Время следующей отправки']
 
   indexes {

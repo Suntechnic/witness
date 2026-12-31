@@ -12,6 +12,8 @@ type Batch = {
   chat_id: string
   kind: 'status' | 'confirm' | 'warning'
   quantity: number
+  paused_at: number | null
+  resumed_at: number | null
   ref_seq: number | null
   reason: Cause | null
 }
@@ -26,9 +28,11 @@ export function warning(ctx: Context, id: string, cause: Cause) {
   const now = ctx.clock()
   ctx.db
     .prepare(
-      "INSERT INTO outbox(chat_id,kind,reason,quantity,created_at,next_try) VALUES(?,'warning',?,1,?,?) ON CONFLICT DO UPDATE SET quantity=quantity+1",
+      `INSERT INTO outbox(chat_id,kind,reason,quantity,created_at,next_try,paused_at)
+       SELECT chat_id,'warning',?,1,?,?,CASE WHEN ?='paused' THEN paused_at END FROM chats WHERE chat_id=?
+       ON CONFLICT DO UPDATE SET quantity=quantity+1`,
     )
-    .run(id, cause, now, now)
+    .run(cause, now, now, cause, id)
 }
 export function status(ctx: Context, id: string, kind: 'status' | 'conflict' = 'status') {
   queuePanel(ctx, id, kind === 'conflict' ? 2 : 1)
@@ -86,16 +90,22 @@ export class Outbox {
       SELECT o.*, row_number() OVER (PARTITION BY o.chat_id ORDER BY o.next_try,o.batch_id) AS rank
       FROM outbox o JOIN chats c USING(chat_id)
       WHERE o.next_try<=? AND c.publication='ready' AND c.reason IS NOT 'absent'
-    ) WHERE rank=1 ORDER BY next_try,batch_id`,
+      AND (o.paused_at IS NULL OR o.resumed_at IS NOT NULL)
+      AND (c.reason IS NOT 'unknown' OR c.failures>=2 OR o.kind<>'status')
+    ) WHERE rank=1 ORDER BY next_try,batch_id LIMIT 25`,
       clock(),
     )
-    for (const batch of due) {
+    for (const dueBatch of due) {
+      // За время отправки в другой чат счётчик мог вырасти.
+      const batch = db.prepare('SELECT * FROM outbox WHERE batch_id=?').get(dueBatch.batch_id) as Batch
+      if (!batch || (batch.paused_at !== null && batch.resumed_at === null)) continue
       const id = batch.chat_id
       const chat = chatFor(db, id)
       if (
         !chat ||
         chat.publication !== 'ready' ||
         chat.reason === 'absent' ||
+        (chat.reason === 'unknown' && chat.failures < 2 && batch.kind === 'status') ||
         !this.reserve(chat.telegram_id)
       )
         continue
@@ -122,7 +132,7 @@ export class Outbox {
       if (batch.kind === 'confirm') {
         text = confirmation(isPoint ? last(db, id, batch.ref_seq!) : undefined)
       } else if (batch.kind === 'warning') {
-        text = warningText(batch.quantity, batch.reason!, batch.batch_id)
+        text = warningText(batch.quantity, batch.reason!, batch.batch_id, batch.paused_at, batch.resumed_at)
       } else {
         text = termsPanel(chat, this.ctx, batch.quantity === 2)
       }

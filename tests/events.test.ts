@@ -16,7 +16,11 @@ beforeEach(async () => {
 afterEach(() => s.dispose())
 const records = () => s.exportArchive().records
 const gaps = () => [...telegramGaps(records())]
-const message = (id: number, body = 'текст', uid = 3) => ({ ...text(id, body, uid), chat: basic })
+const message = (id: number, body = 'текст', uid = 3) => ({
+  ...text(id, body, uid),
+  chat: basic,
+  date: Math.floor(s.ctx.clock() / 1000),
+})
 const post = (id: number, body?: string, uid?: number) => s.update({ message: message(id, body, uid) })
 async function flush() {
   s.advance(2000)

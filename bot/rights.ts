@@ -1,6 +1,6 @@
 import type { ChatMember, ChatPermissions } from 'grammy/types'
 import { all } from '../shared/store.ts'
-import { role, roleOf, type Chat, type Context, type Member } from './context.ts'
+import { retrySeconds, role, roleOf, type Chat, type Context, type Member } from './context.ts'
 import { status } from './outbox.ts'
 
 const sendKeys = [
@@ -57,7 +57,7 @@ async function apply(ctx: Context, telegramId: string, p: Member, release: boole
     pending.delete(key)
     // Только подтверждённое выбытие сбрасывает согласие. Новые роли сводятся при проверке администраторов.
     if (roleOf(current) === 'left') role(ctx, id, p.user_id, 'left')
-    else db.prepare('UPDATE chats SET checked_at=NULL WHERE chat_id=?').run(id)
+    else db.prepare('UPDATE chats SET checked_at=NULL,next_check=0 WHERE chat_id=? AND failures=0').run(id)
     return
   }
   const done = () =>
@@ -137,15 +137,21 @@ export async function reconcile(ctx: Context, chat: Chat, release = false) {
   if (chat.chat_type !== 'supergroup') return
   const rows = all<Member>(
     ctx.db,
-    "SELECT * FROM participants WHERE chat_id=? AND role='member' AND reconcile=1 ORDER BY changed_at",
+    "SELECT * FROM participants WHERE chat_id=? AND role='member' AND reconcile=1 AND retry_at<=? ORDER BY retry_at,changed_at LIMIT 3",
     chat.chat_id,
+    ctx.clock(),
   )
   for (const p of rows) {
+    let delay = 10000
     try {
       await apply(ctx, chat.telegram_id, p, release)
-    } catch {
+    } catch (error) {
+      delay = Math.max(delay, retrySeconds(error) * 1000)
       if (ctx.metrics) ctx.metrics.permissionErrors++
       console.warn('permission_retry')
     }
+    ctx.db
+      .prepare('UPDATE participants SET retry_at=? WHERE chat_id=? AND user_id=? AND reconcile=1')
+      .run(ctx.clock() + delay, p.chat_id, p.user_id)
   }
 }

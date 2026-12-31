@@ -1,4 +1,4 @@
--- Схема SQLite v2, протокол Witness v1. Миграцию выполняет единственный писатель.
+-- Схема SQLite v3, протокол Witness v1. Миграцию выполняет единственный писатель.
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = DELETE;
 PRAGMA synchronous = FULL;
@@ -114,5 +114,16 @@ CREATE INDEX due_batch ON outbox(next_try,batch_id);
 CREATE UNIQUE INDEX one_pending_warning ON outbox(chat_id,reason)
     WHERE kind = 'warning' AND state = 'pending';
 
-PRAGMA user_version = 2;
+-- v3
+ALTER TABLE chats ADD COLUMN next_check INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chats ADD COLUMN failures INTEGER NOT NULL DEFAULT 0 CHECK(failures >= 0);
+ALTER TABLE chats ADD COLUMN paused_at INTEGER;
+ALTER TABLE polling ADD COLUMN live_at INTEGER;
+ALTER TABLE participants ADD COLUMN retry_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE outbox ADD COLUMN paused_at INTEGER;
+ALTER TABLE outbox ADD COLUMN resumed_at INTEGER;
+CREATE INDEX due_check ON chats(next_check);
+CREATE INDEX due_member ON participants(retry_at,chat_id) WHERE role='member' AND reconcile=1;
+CREATE INDEX due_connection ON pending_chats(next_check);
+PRAGMA user_version = 3;
 COMMIT;

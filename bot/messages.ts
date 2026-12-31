@@ -161,8 +161,23 @@ export function stateText(chat: Chat, pending: string[]) {
   return pending.length ? state + '\nЖдём согласия / Waiting for consent · ' + pending.join(', ') : state
 }
 
-export function warningText(count: number, cause: Cause, batchId: number) {
-  return bilingual((t) => '⚠️ ' + t.skipped(count) + ' ' + t.causes[cause]) + '\nСводка / Summary #' + batchId
+export function warningText(
+  count: number,
+  cause: Cause,
+  batchId: number,
+  from: number | null,
+  until: number | null,
+) {
+  const summary =
+    bilingual((t) => '⚠️ ' + t.skipped(count) + ' ' + t.causes[cause]) + '\nСводка / Summary #' + batchId
+  if (from === null || until === null) return summary
+  return (
+    summary +
+    '\nПериод проверки / Verification period (UTC) · ' +
+    new Date(from).toISOString() +
+    ' — ' +
+    new Date(until).toISOString()
+  )
 }
 
 export function confirmation(point?: { seq: number; receivedAt: number; digest: string }) {

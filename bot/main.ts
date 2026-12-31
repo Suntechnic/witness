@@ -7,6 +7,7 @@ import { migrate, openDB } from '../shared/store.ts'
 import { ready } from '../shared/protocol.ts'
 import { retrySeconds } from './context.ts'
 import { Metrics } from './metrics.ts'
+import { Polling } from './polling.ts'
 import { Engine } from './engine.ts'
 import { release } from '../shared/release.ts'
 
@@ -48,7 +49,7 @@ async function start() {
     throw new Error('policy_url')
   const token = readFileSync(process.env.BOT_TOKEN_FILE!, 'utf8').trim()
   if (!/^\d+:[\w-]+$/.test(token)) throw new Error('token')
-  const api = new Api(token, { timeoutSeconds: 30 })
+  const api = new Api(token, { timeoutSeconds: 8 })
   const metrics = new Metrics()
   api.config.use(async (prev, method, payload, signal) => {
     const res = await prev(method, payload, signal)
@@ -84,7 +85,7 @@ async function start() {
     clock: Date.now,
     canInitialize: () => canInitialize,
   })
-  let first = true
+  const polling = new Polling(bot)
   try {
     console.info('polling_started', JSON.stringify(release))
     while (!stopping) {
@@ -93,24 +94,7 @@ async function start() {
           measured = Date.now()
           canInitialize = metrics.report(path, db)
         }
-        await bot.tick(first)
-        if (stopping) break
-        const offset = first ? undefined : bot.offset()
-        const updates = await api.getUpdates({
-          offset,
-          timeout: 2,
-          limit: 50,
-          allowed_updates: ['my_chat_member', 'chat_member', 'callback_query', 'message', 'edited_message'],
-        })
-        first = false
-        for (const update of updates) {
-          if (stopping) break
-          const started = Date.now()
-          await bot.process(update)
-          metrics.updates++
-          metrics.maxProcessingMs = Math.max(metrics.maxProcessingMs, Date.now() - started)
-          await bot.out.flush()
-        }
+        await polling.poll(api, shutdown.signal)
         failureCount = 0
         if (process.env.HEARTBEAT_PATH) writeFileSync(process.env.HEARTBEAT_PATH, String(Date.now()))
       } catch (e) {
@@ -123,6 +107,7 @@ async function start() {
         })
       }
     }
+    await bot.idle()
     bot.finishRun()
   } finally {
     db.close()

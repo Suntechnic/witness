@@ -4,6 +4,7 @@ import { derive, encode, forget, type JournalEvent, type Reason } from '../share
 import { all, last, transaction } from '../shared/store.ts'
 import {
   chatFor,
+  memberFor,
   failure,
   retrySeconds,
   role,
@@ -18,7 +19,13 @@ import { allowed, guide, journalId, migratedTo } from './onboarding.ts'
 import { welcome } from './messages.ts'
 import { Outbox, panel, status } from './outbox.ts'
 
-export type Snapshot = { reason: Reason | null; admins?: ChatMember[]; migratedTo?: string }
+export type Snapshot = {
+  reason: Reason | null
+  admins?: ChatMember[]
+  migratedTo?: string
+  retryAfter?: number
+  deferred?: boolean
+}
 export type Decision = { user: string; role: Member['role']; action: 'yes' | 'no' | 'info' }
 
 export async function inspect(ctx: Context, id: string, type: GroupType): Promise<Snapshot> {
@@ -31,11 +38,11 @@ export async function inspect(ctx: Context, id: string, type: GroupType): Promis
     if (!admins.some((a) => a.status === 'creator')) return { reason: 'unknown' }
     return { reason: null, admins }
   } catch (error) {
-    return { reason: 'unknown', migratedTo: migratedTo(error) }
+    return { reason: 'unknown', migratedTo: migratedTo(error), retryAfter: retrySeconds(error) }
   }
 }
 
-export function transition(ctx: Context, chat: Chat, reason: Reason | null) {
+function transition(ctx: Context, chat: Chat, reason: Reason | null, failures: number) {
   const { db } = ctx
   const id = chat.chat_id
   if (chat.publication !== 'ready') return
@@ -46,12 +53,32 @@ export function transition(ctx: Context, chat: Chat, reason: Reason | null) {
       ? { kind: 'pause' as const, data: { reason } }
       : { kind: chat.recording === 'waiting' ? ('start' as const) : ('resume' as const), data: {} }
     append(db, chat, last(db, id), event, now)
-    if (chat.chat_type === 'supergroup' || chat.recording !== 'waiting') status(ctx, id)
+  }
+  // Первую ошибку фиксируем сразу. Панель нужна лишь после неудачного повтора.
+  if (reason === 'unknown') {
+    if (next === 'paused' && failures === 2 && chat.failures < 2) status(ctx, id)
+  } else if (next !== chat.recording) {
+    const brief = chat.reason === 'unknown' && chat.failures < 2
+    if (!brief && (chat.chat_type === 'supergroup' || chat.recording !== 'waiting')) status(ctx, id)
   } else if (next === 'paused' && reason !== chat.reason) status(ctx, id)
-  db.prepare('UPDATE chats SET recording=?,reason=?,checked_at=? WHERE chat_id=?').run(
+
+  if (next === 'paused' && reason === 'unknown' && chat.reason !== 'unknown') {
+    // Не смешиваем прежние пропуски по известной причине с новым интервалом.
+    db.prepare(
+      `UPDATE outbox SET state='sending' WHERE chat_id=? AND reason='paused' AND state='pending'`,
+    ).run(id)
+  }
+  if (chat.reason === 'unknown' && reason !== 'unknown') {
+    // Отделяем сводку этого интервала от следующих пропусков до сетевого вызова.
+    db.prepare(
+      `UPDATE outbox SET resumed_at=?,state='sending'
+      WHERE chat_id=? AND paused_at IS NOT NULL AND resumed_at IS NULL`,
+    ).run(now, id)
+  }
+  db.prepare('UPDATE chats SET recording=?,reason=?,paused_at=? WHERE chat_id=?').run(
     next,
     next === 'paused' ? reason : null,
-    now,
+    next === 'paused' && reason === 'unknown' ? (chat.paused_at ?? now) : null,
     id,
   )
 }
@@ -105,7 +132,29 @@ export function updateGroup(ctx: Context, out: Outbox, chat: Chat, snap: Snapsho
       )
       .get(id)
   if (chat.recording !== 'active') out.numbering.reset(chat.telegram_id)
-  transition(ctx, chat, snap.reason ?? (missing ? 'consent' : null))
+  let failures = 0
+  let next: number
+  if (snap.deferred) {
+    failures = chat.failures
+    next = failures ? chat.next_check : Math.min(chat.next_check, now)
+  } else if (snap.reason === 'unknown') {
+    failures = chat.failures + 1
+    const delay = Math.min(300, 5 * 2 ** Math.min(failures - 1, 6))
+    next = now + Math.max(snap.retryAfter ?? 0, delay) * 1000
+  } else {
+    const hour = 3600000
+    next = now + 6 * hour + Math.floor(Math.random() * hour)
+  }
+  db.prepare('UPDATE chats SET checked_at=?,next_check=?,failures=? WHERE chat_id=?').run(
+    failures || snap.deferred ? null : now,
+    next,
+    failures,
+    id,
+  )
+  let reason = snap.reason
+  if (reason === 'unknown' && (chat.reason === 'absent' || chat.reason === 'rights')) reason = chat.reason
+  if (missing && (!reason || reason === 'unknown')) reason = 'consent'
+  transition(ctx, chat, reason, failures)
 }
 
 function defer(ctx: Context, id: string, delay: number) {
@@ -128,7 +177,7 @@ export async function connect(
     const snap = await inspect(ctx, telegramId, type)
     if (snap.reason) {
       if (snap.reason === 'rights') await guide(ctx, out, telegramId, type)
-      if (snap.reason === 'unknown') defer(ctx, id, 60000)
+      if (snap.reason === 'unknown') defer(ctx, id, Math.max(5, snap.retryAfter ?? 0) * 1000)
       else db.prepare('DELETE FROM pending_chats WHERE chat_id=?').run(id)
       return
     }
@@ -178,7 +227,7 @@ export async function connect(
     chat = chatFor(db, id)!
   }
   if (chat.publication === 'uncertain' && cb && validButton(ctx, chat, cb) && cb.message) {
-    const user = await currentMember(ctx, telegramId, cb.from.id)
+    const user = await currentMember(ctx, telegramId, cb.from.id).catch(() => undefined)
     if (!user || !['owner', 'admin'].includes(roleOf(user))) return
     db.prepare("UPDATE chats SET publication='sent',start_msg_id=? WHERE chat_id=?").run(
       cb.message.message_id,
@@ -201,7 +250,7 @@ export async function connect(
   }
 }
 
-export async function currentMember(ctx: Context, id: string, uid: number) {
+async function currentMember(ctx: Context, id: string, uid: number) {
   try {
     return await ctx.api.getChatMember(id, uid)
   } catch (e) {
@@ -210,7 +259,7 @@ export async function currentMember(ctx: Context, id: string, uid: number) {
   }
 }
 
-export function validButton(ctx: Context, chat: Chat, cb: CallbackQuery) {
+function validButton(ctx: Context, chat: Chat, cb: CallbackQuery) {
   const m = cb.message
   return !!(
     m &&
@@ -223,4 +272,33 @@ export function validButton(ctx: Context, chat: Chat, cb: CallbackQuery) {
     !cb.from.is_bot &&
     ['yes', 'no', 'info'].some((a) => cb.data === 'w1:' + a + ':' + encode(chat.setup_id))
   )
+}
+
+export async function verifyButton(
+  ctx: Context,
+  chat: Chat,
+  cb: CallbackQuery,
+  blocked: boolean,
+  historical: boolean,
+): Promise<{ decision?: Decision; failure?: Snapshot }> {
+  if (!validButton(ctx, chat, cb)) return {}
+  const user = String(cb.from.id)
+  const action = cb.data!.split(':')[1] as Decision['action']
+  const known = memberFor(ctx.db, chat.chat_id, user)
+  let current: Member['role'] | undefined
+  let failure: Snapshot | undefined
+  if (!blocked) {
+    try {
+      const live = await currentMember(ctx, chat.telegram_id, cb.from.id)
+      if (live) current = roleOf(live)
+    } catch (error) {
+      failure = { reason: 'unknown', retryAfter: retrySeconds(error) }
+    }
+  }
+  // Непроверенное согласие не принимаем. Отзыв известного согласия безопасен
+  // даже при недоступности Telegram и не должен теряться из-за тайм-аута.
+  if (action === 'no' && known?.consent) current = known.role
+  if (!current || current === 'left') return { failure }
+  const role = historical && known && known.role !== 'left' ? known.role : current
+  return { decision: { user, role, action }, failure }
 }

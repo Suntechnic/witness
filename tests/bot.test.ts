@@ -164,7 +164,8 @@ test('B8 — нет доступа к списку администраторо�
   await s.engine.tick(true)
   expect(s.chat().recording).toBe('paused')
   await s.update({ message: text(1, 'не записываем') })
-  await s.engine.tick(true)
+  s.advance(5000)
+  await s.engine.tick()
   expect(kinds()).toEqual(['start', 'pause', 'resume'])
 })
 test('B9 — кнопка от другой группы не даёт согласия', async () => {

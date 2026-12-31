@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { chatFor, memberFor } from '../bot/context.ts'
 import { ready } from '../shared/protocol.ts'
 import { last, migrate } from '../shared/store.ts'
-import { basic, group, id, member, setup, text, user } from './group.ts'
+import { downgradeToV2, basic, group, id, member, setup, text, user } from './group.ts'
 
 const original = String(basic.id)
 const message = (n: number, body: string, uid = 3) => ({ ...text(n, body, uid), chat: basic })
@@ -265,6 +265,7 @@ test('Существующая база v1 со связью до первого
   await vote(1)
   await vote(2)
   const old = chatFor(s.db, id)!
+  downgradeToV2(s.db)
   s.db.exec('ALTER TABLE chats DROP COLUMN chat_type; PRAGMA user_version=1')
   migrate(s.path)
   s.ctx.initialChats = [original]
@@ -354,4 +355,21 @@ test('Рекомендация и ссылка на инструкцию ест�
   expect(s.outgoing.at(-1)?.text).not.toContain(link)
   expect(s.outgoing.at(-1)?.text).not.toContain('Рекомендуем')
   expect(s.outgoing.at(-1)?.text).toContain('The original link and existing consents remain valid')
+})
+
+test('Переход и квитанция сохраняются вместе, повтор после отказа создаёт ровно одну границу', async () => {
+  await s.activate()
+  s.move(group)
+  const offset = s.engine.offset()
+  s.db.exec("CREATE TRIGGER blocked BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT,'disk'); END")
+  await expect(s.update(to, 50)).rejects.toThrow('disk')
+  expect(s.chat().chat_type).toBe('group')
+  expect(kinds()).toEqual(['start'])
+  expect(s.engine.offset()).toBe(offset)
+  expect(s.db.prepare('SELECT * FROM group_upgrades').all()).toHaveLength(0)
+  s.db.exec('DROP TRIGGER blocked')
+  await s.update(to, 50)
+  await s.update(to, 50)
+  expect(kinds()).toEqual(['start', 'upgrade'])
+  expect(s.engine.offset()).toBe(51)
 })

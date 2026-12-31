@@ -39,6 +39,9 @@ export type Chat = {
   recording: 'waiting' | 'active' | 'paused'
   reason: Reason | null
   last_run: string | null
+  next_check: number
+  failures: number
+  paused_at: number | null
   checked_at: number | null
   confirmed_seq: number
 }
@@ -82,7 +85,7 @@ export function role(ctx: Context, id: string, uid: string, next: Member['role']
   if (p?.role === next) return
   const consent = next === 'left' ? 0 : (p?.consent ?? 0)
   db.prepare(
-    'INSERT INTO participants(chat_id,user_id,role,consent,changed_at,reconcile) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET role=excluded.role,consent=excluded.consent,changed_at=excluded.changed_at,reconcile=excluded.reconcile,prior_mask=NULL,prior_until=NULL,bot_mask=NULL',
+    'INSERT INTO participants(chat_id,user_id,role,consent,changed_at,reconcile) VALUES(?,?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET role=excluded.role,consent=excluded.consent,changed_at=excluded.changed_at,reconcile=excluded.reconcile,retry_at=0,prior_mask=NULL,prior_until=NULL,bot_mask=NULL',
   ).run(id, uid, next, consent, ctx.clock(), Number(next === 'member'))
 }
 export function retrySeconds(error: unknown) {

@@ -6,7 +6,8 @@ export function migrate(path: string) {
   const db = new DatabaseSync(path)
   try {
     const version = db.prepare('PRAGMA user_version').get()!.user_version
-    if (version === 0) db.exec(readFileSync(new URL('../spec/schema.sql', import.meta.url), 'utf8'))
+    const schema = readFileSync(new URL('../spec/schema.sql', import.meta.url), 'utf8')
+    if (version === 0) db.exec(schema)
     else if (version === 1) {
       // В v1 подключались только супергруппы. Таблица переходов была не во всех сборках.
       transaction(db, () => {
@@ -17,7 +18,13 @@ export function migrate(path: string) {
           CHECK(chat_type IN ('group','supergroup'));
         PRAGMA user_version=2;`)
       })
-    } else if (version !== 2) throw new Error('schema_version')
+    }
+    if (version === 1 || version === 2) {
+      // Та же секция ALTER TABLE, что и при создании пустой БД.
+      const migration = schema.split(/^-- v3\s*$/m)[1]?.split('COMMIT;')[0]
+      if (!migration) throw new Error('schema_migration')
+      transaction(db, () => db.exec(migration))
+    } else if (version !== 0 && version !== 3) throw new Error('schema_version')
     if (
       db.prepare('PRAGMA integrity_check').get()!.integrity_check !== 'ok' ||
       db.prepare('PRAGMA foreign_key_check').get()
@@ -34,7 +41,7 @@ export function openDB(path: string, readOnly: boolean, legacyBackup = false) {
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;')
   db.exec(readOnly ? 'PRAGMA query_only=ON' : 'PRAGMA synchronous=FULL')
   const version = db.prepare('PRAGMA user_version').get()!.user_version
-  if (version !== 2 && !(readOnly && legacyBackup && version === 1)) {
+  if (version !== 3 && !(readOnly && legacyBackup && (version === 1 || version === 2))) {
     db.close()
     throw new Error('schema_version')
   }

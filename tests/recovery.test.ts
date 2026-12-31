@@ -6,7 +6,7 @@ import { openDB, last, read } from '../shared/store.ts'
 import { ready } from '../shared/protocol.ts'
 import { Reader } from '../web/client/reader.ts'
 import { memberFor } from '../bot/context.ts'
-import { setup, id, text } from './group.ts'
+import { downgradeToV2, setup, id, text } from './group.ts'
 
 let s: ReturnType<typeof setup>
 beforeAll(async () => {
@@ -29,6 +29,7 @@ test.each(['before', 'after'])('C3 — обрыв процесса %s COMMIT', a
     import { ready } from './shared/protocol.ts'
     await ready
     const child=setup(process.argv[1])
+    await child.engine.tick(true) // Сбой проверяем на уже сверенном чате.
     if(process.argv[2]==='before') {
       child.db.function('interrupt',()=>process.exit(74))
       child.db.exec('CREATE TEMP TRIGGER fail BEFORE INSERT ON receipts BEGIN SELECT interrupt(); END')
@@ -112,13 +113,14 @@ test('E5 — не принимаем прежнюю голову за после
   expect(existsSync(target)).toBe(false)
 })
 
-test('Резервная копия v1 восстанавливается в отдельную базу v2 без замены ключей', async () => {
+test('Резервная копия v1 восстанавливается в отдельную базу v3 без замены ключей', async () => {
   const copy = s.path + '.v1'
   await snapshot(s.path, copy)
   const old = openDB(copy, false)
+  downgradeToV2(old)
   old.exec('DROP TABLE group_upgrades; ALTER TABLE chats DROP COLUMN chat_type; PRAGMA user_version=1')
   old.close()
-  const target = s.path + '.v2'
+  const target = s.path + '.v3'
   await restore(copy, target, copy + '.json')
   const upgraded = openDB(target, true)
   try {

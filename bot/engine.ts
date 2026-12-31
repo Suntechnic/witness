@@ -6,21 +6,14 @@ import {
   chatFor,
   failure,
   memberFor,
+  retrySeconds,
   role,
   roleOf,
   type Chat,
   type Context,
   type GroupType,
 } from './context.ts'
-import {
-  connect,
-  currentMember,
-  inspect,
-  updateGroup,
-  validButton,
-  type Decision,
-  type Snapshot,
-} from './connection.ts'
+import { connect, verifyButton, inspect, updateGroup, type Decision, type Snapshot } from './connection.ts'
 import { append, normalize } from './journal.ts'
 import { deliveryUnknown, replies } from './messages.ts'
 import { allowed, bindUpgrade, destination, guide, journalId, migratedTo, upgrade } from './onboarding.ts'
@@ -29,6 +22,16 @@ import { reconcile } from './rights.ts'
 
 type Cursor = { epoch: number; last_id: number | null; last_at: number | null }
 const day = 86400000
+
+export function stale(u: Update, now: number) {
+  const date =
+    u.edited_message?.edit_date ??
+    u.edited_message?.date ??
+    u.message?.date ??
+    u.chat_member?.date ??
+    u.my_chat_member?.date
+  return date !== undefined && date >= 0 && now - date * 1000 > 30000
+}
 const contentFields = [
   'text',
   'audio',
@@ -58,12 +61,30 @@ export class Engine {
   private readonly run = 'running:' + this.runId
   initialized: number[] = []
   private lastTick = 0
-  private nextDiscovery = 0
+  private nextWork = 0
+  private jobs = new Map<string, Promise<void>>()
+  private generation = 0
+  private checking = new Set<string>()
+  private draining = false
 
   constructor(ctx: Context) {
     this.ctx = ctx
     this.out = new Outbox(ctx)
     ctx.db.exec("UPDATE chats SET publication='uncertain' WHERE publication='sending'")
+    // Изменение списка доступа не требует сетевого обхода.
+    for (const { chat_id: id, reason, supergroup_id } of all<{
+      chat_id: string
+      reason: Chat['reason']
+      supergroup_id: string | null
+    }>(
+      ctx.db,
+      `SELECT chat_id,reason,supergroup_id FROM chats LEFT JOIN group_upgrades
+        ON group_id=chat_id WHERE publication='ready'`,
+    )) {
+      const permitted = ctx.allows(id) || (!!supergroup_id && ctx.allows(supergroup_id))
+      if (permitted === (reason === 'policy'))
+        ctx.db.prepare('UPDATE chats SET next_check=0,failures=0 WHERE chat_id=?').run(id)
+    }
     // Назначение могло быть обработано старой версией бота или истечь в очереди Telegram.
     for (const original of ctx.initialChats ?? []) {
       const id = destination(ctx, original)
@@ -92,6 +113,7 @@ export class Engine {
   async setup(id: string, type: GroupType, cb?: Update['callback_query']) {
     const { clock, db } = this.ctx
     if (!chatFor(db, journalId(this.ctx, id))) {
+      if (db.prepare('SELECT 1 FROM pending_chats WHERE chat_id=? AND next_check>?').get(id, clock())) return
       this.initialized = this.initialized.filter((t) => t > clock() - 60000)
       if (this.initialized.length >= 10) {
         db.prepare('INSERT OR REPLACE INTO pending_chats VALUES(?,?)').run(id, clock() + 60000)
@@ -118,7 +140,10 @@ export class Engine {
         return journalId(ctx, to)
       }
       if ([400, 403].includes(Number((error as { error_code?: number })?.error_code))) return remove()
-      db.prepare('UPDATE pending_chats SET next_check=? WHERE chat_id=?').run(ctx.clock() + 60000, id)
+      db.prepare('UPDATE pending_chats SET next_check=? WHERE chat_id=?').run(
+        ctx.clock() + Math.max(60, retrySeconds(error)) * 1000,
+        id,
+      )
       return
     }
     if (String(live.id) !== id || (live.type !== 'group' && live.type !== 'supergroup')) return remove()
@@ -174,7 +199,12 @@ export class Engine {
     return event.kind
   }
 
-  async process(u: Update) {
+  setBacklog(draining: boolean) {
+    this.draining = draining
+    if (draining) this.generation++
+  }
+
+  async process(u: Update, uncertain = false) {
     const ctx = this.ctx,
       { db, clock, api } = ctx,
       at = clock()
@@ -186,9 +216,47 @@ export class Engine {
     const changed = u.chat_member?.new_chat_member
     const mine = u.my_chat_member?.new_chat_member
     const group = u.my_chat_member?.chat ?? u.chat_member?.chat ?? msg?.chat ?? cb?.message?.chat
-    const target = u.message && upgrade(ctx, u.message)
-    const telegramId = target ?? String(group?.id)
-    const type = target ? 'supergroup' : group?.type
+    // Фон не продвигает курсор. Ждём только работу с тем же журналом.
+    const address = journalId(ctx, String(group?.id))
+    const pending = this.jobs.get(address)
+    const migration = u.message?.migrate_to_chat_id ?? u.message?.migrate_from_chat_id
+    // Текст, пришедший во время проверки, решаем до её завершения. Успешная
+    // сверка разрешит только следующие события, даже при непрерывной переписке.
+    const inFlight =
+      this.checking.has(address) && msg && !migration && !msg.left_chat_member && !msg.new_chat_members
+    if (!inFlight) {
+      this.checking.delete(address)
+      if (pending) await pending
+      if (migration) await this.jobs.get(journalId(ctx, String(migration)))
+    }
+    const commitDecision = () => {
+      db.prepare('INSERT INTO receipts VALUES(?,?,?)').run(epoch, u.update_id, at)
+      db.prepare('UPDATE polling SET epoch=?, last_id=?, last_at=? WHERE singleton=1').run(
+        epoch,
+        u.update_id,
+        at,
+      )
+    }
+    if (migration && u.message && !u.message.forward_origin) {
+      // Связь адресов, upgrade и задание на сверку переживают сбой только
+      // вместе с квитанцией. Сетевые действия продолжаются после COMMIT.
+      const target = transaction(db, () => {
+        const to = upgrade(ctx, u.message!)
+        if (to && !chatFor(db, journalId(ctx, to))) this.schedule(to, 0)
+        commitDecision()
+        return to
+      })
+      if (target && !this.draining && !uncertain) {
+        const journal = journalId(ctx, target)
+        if (!chatFor(db, journal)) await this.setup(target, 'supergroup')
+        const row = chatFor(db, journal)
+        if (row?.publication === 'ready' && (!row.failures || row.next_check <= clock()))
+          await this.refresh(journal)
+      }
+      return
+    }
+    const telegramId = String(group?.id)
+    const type = group?.type
     const relevant =
       (type === 'group' || type === 'supergroup') && isChat(telegramId) && allowed(ctx, telegramId)
     const id = relevant ? journalId(ctx, telegramId) : telegramId
@@ -197,35 +265,54 @@ export class Engine {
     let snapshot: Snapshot | undefined, decision: Decision | undefined
     if (relevant && (!stored || chat)) {
       const issue = mine && failure(mine, type)
-      if (u.my_chat_member && issue && (!chat || chat.recording === 'waiting'))
+      if (u.my_chat_member && issue && (!chat || (chat.recording === 'waiting' && !chat.failures)))
         await guide(ctx, this.out, telegramId, type, u.my_chat_member)
       if (mine && !issue && type === 'supergroup' && !chat && this.hasGroups()) {
         this.schedule(telegramId, 5000)
-      } else if ((mine && !issue) || (target && !chat) || (chat?.publication === 'uncertain' && cb)) {
+      } else if ((mine && !issue) || (chat?.publication === 'uncertain' && cb)) {
         await this.setup(telegramId, type, cb)
         chat = chatFor(db, id)
       }
       if (chat?.publication === 'ready') {
-        if (cb && validButton(ctx, chat, cb)) {
-          const user = await currentMember(ctx, telegramId, cb.from.id)
-          const r = user ? roleOf(user) : 'left'
-          if (r !== 'left')
-            decision = {
-              user: String(cb.from.id),
-              role: r,
-              action: cb.data!.split(':')[1] as Decision['action'],
-            }
+        const blocked = chat.failures > 0 && at < chat.next_check
+        const date = u.edited_message?.edit_date ?? msg?.date
+        const content = msg && contentFields.some((k) => k in msg)
+        const historical =
+          this.draining ||
+          uncertain ||
+          inFlight ||
+          stale(u, clock()) ||
+          (content &&
+            (chat.last_run !== this.run ||
+              chat.checked_at === null ||
+              (date !== undefined && date >= 0 && date < Math.floor(chat.checked_at / 1000))))
+        if (cb) {
+          const result = await verifyButton(ctx, chat, cb, blocked, !!historical)
+          decision = result.decision
+          snapshot = result.failure
         }
-        if (
+        const needsCheck =
           mine ||
-          target ||
           changed ||
           decision ||
           chat.last_run !== this.run ||
-          !chat.checked_at ||
-          at - chat.checked_at >= 60000
-        ) {
-          snapshot = issue ? { reason: issue } : await inspect(ctx, telegramId, type)
+          chat.checked_at === null ||
+          u.message?.left_chat_member ||
+          u.message?.new_chat_members
+        if (issue) snapshot = { reason: issue, deferred: blocked || this.draining || uncertain }
+        else if (!snapshot && (historical || blocked)) {
+          snapshot = { reason: 'unknown', deferred: true }
+        } else if (!snapshot && needsCheck) {
+          snapshot = await inspect(ctx, telegramId, type)
+          if (changed && !changed.user.is_bot && snapshot.admins) {
+            const listed = snapshot.admins.find((a) => a.user.id === changed.user.id)
+            const admin = ['owner', 'admin'].includes(roleOf(changed))
+            if (!!listed !== admin || (listed && roleOf(listed) !== roleOf(changed)))
+              snapshot = { reason: 'unknown' }
+          }
+          // Ответ не разрешает задним числом текст из паузы или долгого запроса.
+          if (msg && !snapshot.reason && (chat.recording !== 'active' || stale(u, clock())))
+            snapshot = { reason: 'unknown', deferred: true }
         }
       }
     }
@@ -233,6 +320,15 @@ export class Engine {
     transaction(db, () => {
       if (chat && chat.publication === 'ready') {
         this.startRun(chat)
+        if (
+          snapshot?.migratedTo &&
+          chat.chat_type === 'group' &&
+          bindUpgrade(ctx, telegramId, snapshot.migratedTo)
+        ) {
+          chat = chatFor(db, id)!
+          if (decision?.action !== 'no') decision = undefined
+          snapshot = { reason: 'unknown', deferred: true }
+        }
         if (changed && !changed.user.is_bot) this.membership(id, changed)
         if (chat.chat_type === 'group' && u.message) {
           const left = u.message.left_chat_member
@@ -244,18 +340,14 @@ export class Engine {
           }
         }
         if (snapshot) updateGroup(ctx, this.out, chat, snapshot, decision)
-        if (mine && stored?.publication === 'ready' && !failure(mine, chat.chat_type)) status(ctx, id)
-        if (msg && !target)
-          recorded = this.message(chatFor(db, id)!, msg, !!u.edited_message, at) === 'message'
+        if (mine && stored?.publication === 'ready' && !snapshot?.reason && !failure(mine, chat.chat_type))
+          status(ctx, id)
+        if (msg && chat.telegram_id === telegramId)
+          recorded = this.message(chatFor(db, id)!, msg, !!u.edited_message, clock()) === 'message'
       }
-      db.prepare('INSERT INTO receipts VALUES(?,?,?)').run(epoch, u.update_id, at)
-      db.prepare('UPDATE polling SET epoch=?, last_id=?, last_at=? WHERE singleton=1').run(
-        epoch,
-        u.update_id,
-        at,
-      )
+      commitDecision()
     })
-    if (chat?.publication === 'ready' && msg && !target) {
+    if (chat?.publication === 'ready' && msg) {
       if (recorded) this.out.numbering.recorded(telegramId, msg.message_id)
       else this.out.numbering.observe(telegramId, msg.message_id)
     }
@@ -264,6 +356,8 @@ export class Engine {
       await api.answerCallbackQuery(cb.id, { text }).catch(() => {})
     }
     if (
+      !this.draining &&
+      !uncertain &&
       chat?.publication === 'ready' &&
       (snapshot ? !snapshot.reason : !chat.reason || chat.reason === 'consent')
     )
@@ -280,57 +374,104 @@ export class Engine {
       ctx.db.prepare('UPDATE participants SET reconcile=1 WHERE chat_id=? AND user_id=?').run(id, uid)
     }
   }
-  async tick(force = false) {
+  private async refresh(id: string) {
+    if (this.draining) return
+    const ctx = this.ctx,
+      { db } = ctx,
+      generation = this.generation
+    const row = chatFor(db, id)!
+    const telegramId = row.telegram_id
+    if (
+      row.publication === 'uncertain' &&
+      allowed(ctx, telegramId) &&
+      row.last_run !== this.run &&
+      this.out.reserve(telegramId)
+    ) {
+      await ctx.api.sendMessage(telegramId, deliveryUnknown).then(
+        () => {
+          db.prepare('UPDATE chats SET last_run=? WHERE chat_id=?').run(this.run, id)
+        },
+        () => {},
+      )
+    }
+    if (row.publication === 'sent' && allowed(ctx, telegramId)) await this.setup(telegramId, row.chat_type)
+    let chat = chatFor(db, id)!
+    if (chat.publication !== 'ready') {
+      db.prepare('UPDATE chats SET next_check=? WHERE chat_id=?').run(ctx.clock() + 60000, id)
+      return
+    }
+    this.checking.add(id)
+    let snap = await inspect(ctx, telegramId, chat.chat_type)
+    if (snap.migratedTo && chat.chat_type === 'group' && bindUpgrade(ctx, telegramId, snap.migratedTo)) {
+      chat = chatFor(db, id)!
+      snap = await inspect(ctx, chat.telegram_id, chat.chat_type)
+    }
+    const current = this.checking.delete(id) && generation === this.generation
+    if (!current && !snap.reason) return
+    transaction(db, () => {
+      // Пока ждали ответ, могли зафиксировать пропуск или начало запуска.
+      chat = chatFor(db, id)!
+      this.startRun(chat)
+      updateGroup(ctx, this.out, chat, snap)
+    })
+    if (!snap.reason || snap.reason === 'policy') await reconcile(ctx, chat, snap.reason === 'policy')
+  }
+
+  private launch(id: string, work: () => Promise<void>) {
+    if (this.jobs.has(id) || (id !== 'outbox' && this.jobs.size >= 5)) return
+    const job = work()
+      .catch(() => {
+        console.error('maintenance_failed')
+      })
+      .finally(() => this.jobs.delete(id))
+    this.jobs.set(id, job)
+  }
+  async idle() {
+    await Promise.all(this.jobs.values())
+  }
+  // Опрос запускает работу между страницами, но не ждёт сетевых запросов.
+  maintain(force = false) {
     const ctx = this.ctx,
       { db, clock } = ctx,
       now = clock()
-    const refresh = new Set<string>()
-    if (force || now >= this.nextDiscovery) {
-      this.nextDiscovery = now + 5000
-      for (const row of all<{ chat_id: string }>(
-        db,
-        'SELECT chat_id FROM pending_chats WHERE next_check<=? ORDER BY next_check LIMIT 10',
-        now,
-      )) {
-        const opened = await this.discover(row.chat_id)
-        if (opened && chatFor(db, opened)) refresh.add(opened)
-      }
-    }
+    if (!force && now < this.nextWork) return
+    this.nextWork = now + 2000
     if (force || now - this.lastTick >= 60000) {
       this.lastTick = now
       db.prepare('DELETE FROM receipts WHERE decided_at<?').run(now - 3 * day)
-      for (const row of all<{ chat_id: string }>(db, 'SELECT chat_id FROM chats')) refresh.add(row.chat_id)
     }
-    for (const id of refresh) {
-      const row = chatFor(db, id)!
-      const telegramId = row.telegram_id
-      if (
-        row.publication === 'uncertain' &&
-        allowed(ctx, telegramId) &&
-        row.last_run !== this.run &&
-        this.out.reserve(telegramId)
-      ) {
-        await ctx.api.sendMessage(telegramId, deliveryUnknown).then(
-          () => {
-            db.prepare('UPDATE chats SET last_run=? WHERE chat_id=?').run(this.run, id)
-          },
-          () => {},
-        )
-      }
-      if (row.publication === 'sent' && allowed(ctx, telegramId)) await this.setup(telegramId, row.chat_type)
-      let chat = chatFor(db, id)!
-      if (chat.publication !== 'ready') continue
-      let snap = await inspect(ctx, telegramId, chat.chat_type)
-      if (snap.migratedTo && chat.chat_type === 'group' && bindUpgrade(ctx, telegramId, snap.migratedTo)) {
-        chat = chatFor(db, id)!
-        snap = await inspect(ctx, chat.telegram_id, chat.chat_type)
-      }
-      transaction(db, () => {
-        this.startRun(chat)
-        updateGroup(ctx, this.out, chat, snap)
+    this.launch('outbox', () => this.out.flush())
+    if (this.draining) return
+    const due = (sql: string, ...args: number[]) => get<{ chat_id: string }>(db, sql, ...args)?.chat_id
+    const pending = due(
+      'SELECT chat_id FROM pending_chats WHERE next_check<=? ORDER BY next_check LIMIT 1',
+      now,
+    )
+    if (pending)
+      this.launch(pending, async () => {
+        const id = await this.discover(pending)
+        if (id && chatFor(db, id)) await this.refresh(id)
       })
-      if (!snap.reason || snap.reason === 'policy') await reconcile(ctx, chat, snap.reason === 'policy')
-    }
-    await this.out.flush()
+    const check =
+      due('SELECT chat_id FROM chats WHERE next_check<=? ORDER BY next_check LIMIT 1', now) ??
+      (force ? due('SELECT chat_id FROM chats WHERE failures=0 ORDER BY next_check LIMIT 1') : undefined)
+    if (check) this.launch(check, () => this.refresh(check))
+    const member = due(
+      `SELECT p.chat_id FROM participants p JOIN chats c USING(chat_id)
+      WHERE p.role='member' AND p.reconcile=1 AND p.retry_at<=? AND c.chat_type='supergroup'
+      AND c.publication='ready' AND c.failures=0 AND (c.reason IS NULL OR c.reason IN ('consent','policy'))
+      ORDER BY p.retry_at LIMIT 1`,
+      now,
+    )
+    if (member)
+      this.launch(member, async () => {
+        const chat = chatFor(db, member)!
+        if (chat.checked_at === null || chat.last_run !== this.run) await this.refresh(member)
+        else await reconcile(ctx, chat, chat.reason === 'policy')
+      })
+  }
+  async tick(force = false) {
+    this.maintain(force)
+    await this.idle()
   }
 }

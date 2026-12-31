@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite'
 import { Api } from 'grammy'
 import type { InlineKeyboardMarkup, Update } from 'grammy/types'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -59,6 +60,9 @@ export function setup(existingPath?: string, initial = group) {
     [3, member(3)],
     [90, bot()],
   ])
+  const pages: Update[][] = []
+  const offsets: unknown[] = []
+  const delay = new Map<string, Promise<void>>()
   const fail = new Map<string, unknown>()
   let time = 1800000000000
   let allowed = true
@@ -67,6 +71,12 @@ export function setup(existingPath?: string, initial = group) {
     calls.push(method)
     const p = payload as Record<string, unknown>
     if ('chat_id' in p) addresses.push(String(p.chat_id))
+    if (method === 'getUpdates') offsets.push(p.offset)
+    if (delay.has(method)) {
+      const hold = delay.get(method)!
+      delay.delete(method)
+      await hold
+    }
     if (fail.has(method)) {
       const error = fail.get(method)
       fail.delete(method)
@@ -74,6 +84,8 @@ export function setup(existingPath?: string, initial = group) {
     }
     const result = (() => {
       switch (method) {
+        case 'getUpdates':
+          return pages.shift() ?? []
         case 'getChatAdministrators':
           return [...members.values()].filter((m) => ['administrator', 'creator'].includes(m.status))
         case 'getChat':
@@ -158,6 +170,9 @@ export function setup(existingPath?: string, initial = group) {
     path,
     members,
     fail,
+    delay,
+    offsets,
+    page: (...updates: object[]) => pages.push(updates as Update[]),
     chat,
     link,
     calls,
@@ -191,4 +206,19 @@ export function setup(existingPath?: string, initial = group) {
       if (tmp) rmSync(tmp, { recursive: true, force: true })
     },
   }
+}
+
+// Отменяем только служебные дополнения v3 для проверок миграции на реальном журнале.
+export function downgradeToV2(db: DatabaseSync) {
+  db.exec(`DROP INDEX due_check;
+    DROP INDEX due_member;
+    DROP INDEX due_connection;
+    ALTER TABLE chats DROP COLUMN next_check;
+    ALTER TABLE chats DROP COLUMN failures;
+    ALTER TABLE chats DROP COLUMN paused_at;
+    ALTER TABLE participants DROP COLUMN retry_at;
+    ALTER TABLE polling DROP COLUMN live_at;
+    ALTER TABLE outbox DROP COLUMN paused_at;
+    ALTER TABLE outbox DROP COLUMN resumed_at;
+    PRAGMA user_version=2`)
 }

@@ -101,7 +101,7 @@ def rejected(db, sql, params=()):
 def check_sql(path):
     db = sqlite3.connect(path)
     db.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
-    require(db.execute("PRAGMA user_version").fetchone() == (2,), "Версия схемы")
+    require(db.execute("PRAGMA user_version").fetchone() == (3,), "Версия схемы")
     page = sample["page"]
     chat = page["chatId"]
     db.execute("""INSERT INTO chats(chat_id,setup_id,box_pk,sign_pk,publication,start_msg_id,recording)

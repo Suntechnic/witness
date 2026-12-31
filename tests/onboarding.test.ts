@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, afterEach, test, expect } from 'vitest'
 import { ready } from '../shared/protocol.ts'
 import { migrate } from '../shared/store.ts'
-import { basic, group, id, member, setup, text } from './group.ts'
+import { downgradeToV2, basic, group, id, member, setup, text } from './group.ts'
 import { chatFor } from '../bot/context.ts'
 
 const added = (chat = group, current = member(90), previous = member(90, 'left')) => ({
@@ -121,6 +121,7 @@ test('Смена ID по служебному сообщению сохраня�
 test('Обновление существующей базы v1 сохраняет журнал и принимает новый ID', async () => {
   await s.activate()
   const key = s.chat().box_pk
+  downgradeToV2(s.db)
   s.db.exec('DROP TABLE group_upgrades; ALTER TABLE chats DROP COLUMN chat_type; PRAGMA user_version=1')
   migrate(s.path)
   migrate(s.path)

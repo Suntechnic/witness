@@ -48,7 +48,7 @@ export function upgrade(ctx: Context, msg: Message) {
 export function bindUpgrade(ctx: Context, from: string, to: string) {
   if (!isChat(from) || !isChat(to) || from === to || !(ctx.allows(from) || ctx.allows(to))) return
   const { db } = ctx
-  return transaction(db, () => {
+  const apply = () => {
     const known = destination(ctx, from)
     if (known !== from) return known === to ? to : undefined
     const old = chatFor(db, from)
@@ -68,6 +68,7 @@ export function bindUpgrade(ctx: Context, from: string, to: string) {
       // Номера сообщений двух чатов могут совпасть. Не закрепляем чужое сообщение по старому номеру.
       db.prepare(
         `UPDATE chats SET chat_type='supergroup',checked_at=NULL,
+        next_check=CASE WHEN failures=0 THEN 0 ELSE next_check END,
         publication=CASE WHEN publication='sent' THEN 'uncertain' ELSE publication END,
         start_msg_id=CASE WHEN publication='sent' THEN NULL ELSE start_msg_id END WHERE chat_id=?`,
       ).run(from)
@@ -77,7 +78,8 @@ export function bindUpgrade(ctx: Context, from: string, to: string) {
       if (old.publication === 'ready') status(ctx, from)
     }
     return to
-  })
+  }
+  return db.isTransaction ? apply() : transaction(db, apply)
 }
 
 export function migratedTo(error: unknown) {
